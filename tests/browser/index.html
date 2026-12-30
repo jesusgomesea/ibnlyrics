@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Testes no navegador</title>
+</head>
+<body>
+  <pre id="log"></pre>
+  <script type="module">
+    // Cada arquivo exporta por padrão uma função que recebe { test, assert } e registra seus testes.
+    const FILES = ['render.test.js'];
+
+    const assert = {
+      ok(value, message = 'esperava um valor verdadeiro') {
+        if (!value) throw new Error(message);
+      },
+      equal(actual, expected, message = 'valores diferentes') {
+        if (!Object.is(actual, expected)) throw new Error(`${message}: esperado ${expected}, obtido ${actual}`);
+      },
+    };
+
+    const log = document.querySelector('#log');
+    const filter = new URLSearchParams(location.search).get('filter') ?? '';
+    const totals = { passed: 0, failed: 0 };
+    // Fora do executor as rotas não existem; a página continua útil sozinha.
+    const post = (path, data) => fetch(path, { method: 'POST', body: JSON.stringify(data) }).catch(() => {});
+
+    async function runTest(file, name, run) {
+      const start = performance.now();
+      const result = { file, name, ok: true };
+      try {
+        await run();
+      } catch (error) {
+        Object.assign(result, { ok: false, error: error?.stack ?? String(error) });
+      }
+      result.ms = performance.now() - start;
+      totals[result.ok ? 'passed' : 'failed'] += 1;
+      log.append(`${result.ok ? 'ok' : 'FALHA'} ${file} > ${name}\n${result.ok ? '' : `${result.error}\n`}`);
+      await post('/__test', result);
+    }
+
+    function gpuName() {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'WebGL2 indisponível';
+    }
+
+    const selected = FILES.filter((file) => file.includes(filter));
+    if (selected.length === 0) {
+      await runTest(filter, 'filtro', () => { throw new Error(`nenhum arquivo contém "${filter}"`); });
+    }
+    for (const file of selected) {
+      const tests = [];
+      await import(`./${file}`).then(
+        (module) => module.default({ test: (name, run) => tests.push([name, run]), assert }),
+      ).catch((error) => tests.push(['carregar arquivo', () => { throw error; }]));
+      for (const [name, run] of tests) await runTest(file, name, run);
+    }
+    await post('/__result', { ...totals, gpu: gpuName() });
+  </script>
+</body>
+</html>
