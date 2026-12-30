@@ -135,3 +135,109 @@ export function muxMp4(options) {
   const dataOffset = fileType.length + indexLength + dataHeader.length;
   return concat(fileType, movie(options, dataOffset), dataHeader, ...samples);
 }
+
+/** Perfis cujo SPS descreve também o formato de cor. */
+const HIGH_PROFILES = [100, 110, 122, 244];
+
+/** Lê os campos de um SPS a partir de um texto de bits. */
+function bitReader(bits) {
+  let at = 0;
+  const u = (count) => {
+    at += count;
+    return parseInt(bits.slice(at - count, at), 2);
+  };
+  /** Inteiro sem sinal em código Exp-Golomb. */
+  const ue = () => {
+    const zeroCount = bits.indexOf('1', at) - at;
+    at += zeroCount;
+    return u(zeroCount + 1) - 1;
+  };
+  const se = () => {
+    const code = ue();
+    return code % 2 ? (code + 1) / 2 : -code / 2;
+  };
+  return { u, ue, se, position: () => at };
+}
+
+function writeUe(value) {
+  const code = (value + 1).toString(2);
+  return code.padStart(2 * code.length - 1, '0');
+}
+
+function skipScalingList({ se }, size) {
+  let last = 8;
+  for (let i = 0; i < size; i += 1) {
+    last = (last + se() + 256) % 256;
+    if (last === 0) return;
+  }
+}
+
+/** Avança até o recorte, conforme a ordem dos campos na ITU-T H.264, 7.3.2.1.1. */
+function skipToCropping(reader) {
+  const { u, ue, se } = reader;
+  const profile = u(8);
+  u(16); // restrições e nível
+  ue(); // identificador
+  if (HIGH_PROFILES.includes(profile)) {
+    if (ue() !== 1) throw new Error('O navegador gerou um formato de cor inesperado. O vídeo não foi gerado.');
+    ue(); // bits de luma
+    ue(); // bits de croma
+    u(1);
+    if (u(1)) {
+      for (let list = 0; list < 8; list += 1) {
+        if (u(1)) skipScalingList(reader, list < 6 ? 16 : 64);
+      }
+    }
+  }
+  ue(); // numeração dos quadros
+  const orderType = ue();
+  if (orderType === 0) {
+    ue();
+  } else if (orderType === 1) {
+    u(1);
+    se();
+    se();
+    for (let count = ue(); count > 0; count -= 1) se();
+  }
+  ue(); // quadros de referência
+  u(1);
+  ue(); // largura
+  ue(); // altura
+  if (!u(1)) throw new Error('O navegador gerou vídeo entrelaçado. O vídeo não foi gerado.');
+  u(1);
+}
+
+/**
+ * Esconde colunas à direita e linhas embaixo, alterando só o recorte do SPS.
+ *
+ * @param {Uint8Array} avcC
+ * @param {number} right pixels, par
+ * @param {number} bottom pixels, par
+ * @returns {Uint8Array}
+ */
+export function cropAvcC(avcC, right, bottom) {
+  if (right === 0 && bottom === 0) return avcC;
+  const start = 8; // 6 bytes de cabeçalho e 2 com o tamanho do SPS
+  const end = start + avcC[6] * 256 + avcC[7];
+
+  const [unitHeader, ...escaped] = avcC.subarray(start, end);
+  // Um 3 depois de dois zeros é só proteção contra códigos de início falsos.
+  const plain = escaped.filter((byte, i) => !(byte === 3 && escaped[i - 1] === 0 && escaped[i - 2] === 0));
+  const bits = plain.map((byte) => byte.toString(2).padStart(8, '0')).join('');
+
+  const reader = bitReader(bits);
+  skipToCropping(reader);
+  const flagAt = reader.position();
+  const crop = reader.u(1) ? [reader.ue(), reader.ue(), reader.ue(), reader.ue()] : [0, 0, 0, 0];
+  crop[1] += right / 2; // em 4:2:0 a unidade são 2 pixels
+  crop[3] += bottom / 2;
+
+  const content = `${bits.slice(0, flagAt)}1${crop.map(writeUe).join('')}${bits.slice(reader.position(), bits.lastIndexOf('1') + 1)}`;
+  const sps = [unitHeader];
+  for (let i = 0; i < content.length; i += 8) {
+    const byte = parseInt(content.slice(i, i + 8).padEnd(8, '0'), 2);
+    if (byte <= 3 && sps.at(-1) === 0 && sps.at(-2) === 0) sps.push(3);
+    sps.push(byte);
+  }
+  return concat(avcC.subarray(0, 6), u16(sps.length), sps, avcC.subarray(end));
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { muxMp4 } from '../../site/src/export/mp4.js';
+import { cropAvcC, muxMp4 } from '../../site/src/export/mp4.js';
 import { findBoxes, parseBoxes, readUint32s, sampleSizes } from '../support/mp4-boxes.js';
 
 const AVCC = new Uint8Array([1, 100, 0, 40, 255, 225, 0, 0]);
@@ -80,4 +80,51 @@ test('aceita dados que são parte de um buffer maior', () => {
   const data = new Uint8Array([99, 1, 2, 99]).subarray(1, 3);
   const mdat = only(parseBoxes(mux({ chunks: [{ data, key: true }] })), 'mdat');
   assert.deepEqual(bytesOf(mdat), [1, 2]);
+});
+
+/** Monta a configuração a partir dos bits do SPS e a lê de volta. */
+function configFrom(bits) {
+  const padded = `${bits}1`.padEnd(Math.ceil((bits.length + 1) / 8) * 8, '0');
+  const sps = [];
+  for (const byte of padded.match(/.{8}/g).map((text) => parseInt(text, 2))) {
+    if (byte <= 3 && sps.at(-1) === 0 && sps.at(-2) === 0) sps.push(3);
+    sps.push(byte);
+  }
+  return new Uint8Array([1, 100, 0, 40, 255, 225, 0, sps.length + 1, 0x67, ...sps, 1, 0, 2, 0x68, 0xee]);
+}
+const ue = (value) => (value + 1).toString(2).padStart(2 * (value + 1).toString(2).length - 1, '0');
+const HIGH_LEVEL_4 = '01100100' + '00000000' + '00101000' + ue(0);
+const NO_REORDER_120X68 = ue(0) + ue(2) + ue(1) + '0' + ue(119) + ue(67) + '1' + '1';
+
+test('recorte entra no SPS e preserva o resto', () => {
+  const vui = '1' + '0'.repeat(40) + '1011'; // os zeros exigem bytes de proteção
+  const before = HIGH_LEVEL_4 + ue(1) + ue(0) + ue(0) + '0' + '0' + NO_REORDER_120X68;
+  assert.deepEqual(
+    [...cropAvcC(configFrom(before + '0' + vui), 12, 8)],
+    [...configFrom(before + '1' + ue(0) + ue(6) + ue(0) + ue(4) + vui)],
+  );
+});
+
+test('recorte soma ao que o codificador já pediu', () => {
+  const before = HIGH_LEVEL_4 + ue(1) + ue(0) + ue(0) + '0' + '0' + NO_REORDER_120X68;
+  assert.deepEqual(
+    [...cropAvcC(configFrom(before + '1' + ue(0) + ue(1) + ue(0) + ue(2) + '0'), 4, 8)],
+    [...configFrom(before + '1' + ue(0) + ue(3) + ue(0) + ue(6) + '0')],
+  );
+});
+
+test('recorte entende perfil Main e listas de escala', () => {
+  const main = '01001101' + '00000000' + '00101000' + ue(0) + NO_REORDER_120X68;
+  // Primeira lista presente: delta -8 (ue 16) encerra a leitura dela; as outras sete, ausentes.
+  const scaled = HIGH_LEVEL_4 + ue(1) + ue(0) + ue(0) + '0' + '1' + '1' + ue(16) + '0000000' + NO_REORDER_120X68;
+  for (const before of [main, scaled]) {
+    assert.deepEqual(
+      [...cropAvcC(configFrom(before + '0' + '0'), 0, 8)],
+      [...configFrom(before + '1' + ue(0) + ue(0) + ue(0) + ue(4) + '0')],
+    );
+  }
+});
+
+test('sem recorte a configuração não muda', () => {
+  assert.equal(cropAvcC(AVCC, 0, 0), AVCC);
 });

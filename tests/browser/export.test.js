@@ -131,6 +131,8 @@ export default function register({ test, assert }) {
     assert.ok(cycle.every((phase, i) => phase === i / 480), 'fase de cada quadro');
     assert.ok(phases.slice(0, -480).every((phase, i, { length }) => phase === (480 - length + i) / 480), 'aquecimento');
     assert.equal(progress.at(-1), 1);
+    assert.ok(progress[0] < 0.02 && progress[30] > 0 && progress[30] < 0.1, 'progresso conta o aquecimento');
+    assert.equal(progress.indexOf(1), progress.length - 1, 'chega a 1 uma única vez, no fim');
     assert.ok(progress.every((value, i) => value >= 0 && (i === 0 || value >= progress[i - 1])), 'progresso crescente');
 
     await withVideo(blob, (video) => {
@@ -191,6 +193,49 @@ export default function register({ test, assert }) {
     }
   });
 
+  // O H.264 guarda múltiplos de 16; o que sobra fora da imagem não pode manchar a borda.
+  for (const [width, height] of [[1920, 1080], [1620, 1080]]) {
+    test(`bordas mantêm a cor (${width}x${height})`, async () => {
+      const color = [120, 84, 52];
+      const flat = document.createElement('canvas').getContext('2d');
+      flat.canvas.width = width;
+      flat.canvas.height = height;
+      const blob = await exportVideo({
+        canvas: flat.canvas,
+        width,
+        height,
+        frames: 5,
+        renderFrame: () => {
+          flat.fillStyle = `rgb(${color})`;
+          flat.fillRect(0, 0, width, height);
+        },
+      });
+      const count = await decode(blob, (index, pixels) => {
+        const image = pixels();
+        assert.equal(image.length, width * height * 4, 'tamanho');
+        const worst = (length, positionOf) => {
+          let largest = 0;
+          for (let i = 0; i < length; i += 1) {
+            for (let k = 0; k < 3; k += 1) {
+              largest = Math.max(largest, Math.abs(image[positionOf(i) * 4 + k] - color[k]));
+            }
+          }
+          return largest;
+        };
+        const sides = {
+          cima: worst(width, (x) => x),
+          baixo: worst(width, (x) => (height - 1) * width + x),
+          esquerda: worst(height, (y) => y * width),
+          direita: worst(height, (y) => y * width + width - 1),
+        };
+        for (const [side, difference] of Object.entries(sides)) {
+          assert.ok(difference <= COLOR_TOLERANCE, `quadro ${index}, ${side}: diferença ${difference}`);
+        }
+      });
+      assert.equal(count, 5);
+    });
+  }
+
   test('posição dos pixels, com largura que não é múltipla de 4', async () => {
     const [width, height] = [1082, 540];
     const drawing = document.createElement('canvas').getContext('2d');
@@ -246,7 +291,7 @@ export default function register({ test, assert }) {
     await assertRecovers();
   });
 
-  test('cancelar por clique, sem depender do progresso', async () => {
+  test('cancelar por clique, ainda no aquecimento', async () => {
     const controller = new AbortController();
     const channel = new MessageChannel();
     channel.port1.onmessage = () => controller.abort(); // uma tarefa comum, como um clique
@@ -264,7 +309,8 @@ export default function register({ test, assert }) {
     }));
     channel.port1.close();
     assert.equal(error?.name, 'AbortError');
-    assert.ok(rendered < 30, `${rendered} quadros depois do pedido`);
+    assert.ok(rendered < 30, `parou só no quadro ${rendered}`); // o aquecimento tem 60
+    await assertRecovers();
   });
 
   test('aba em segundo plano', async () => {
@@ -358,15 +404,27 @@ export default function register({ test, assert }) {
     });
   });
 
-  test('usa o perfil alternativo quando o primeiro não é aceito', async () => {
-    const asked = [];
-    const MainOnly = { isConfigSupported: async (config) => {
-      asked.push(config.codec);
-      return { supported: config.codec === 'avc1.4d0028', config };
-    } };
-    const config = await withGlobal('VideoEncoder', MainOnly, () => videoSupport(1920, 1080));
-    assert.equal(asked.join(), 'avc1.640028,avc1.4d0028');
-    assert.equal(config.codec, 'avc1.4d0028');
+  test('prefere o codificador por software e tem alternativas', async () => {
+    const ask = async (accepts) => {
+      const asked = [];
+      const encoder = { isConfigSupported: async (config) => {
+        const option = `${config.hardwareAcceleration} ${config.codec}`;
+        asked.push(option);
+        return { supported: accepts(option), config };
+      } };
+      const config = await withGlobal('VideoEncoder', encoder, () => videoSupport(1920, 1080));
+      return { asked, chosen: config && `${config.hardwareAcceleration} ${config.codec}` };
+    };
+    const order = [
+      'prefer-software avc1.640028', 'prefer-software avc1.4d0028',
+      'no-preference avc1.640028', 'no-preference avc1.4d0028',
+    ];
+    for (const option of order) {
+      const { asked, chosen } = await ask((candidate) => candidate === option);
+      assert.equal(chosen, option);
+      assert.equal(asked.join(), order.slice(0, order.indexOf(option) + 1).join());
+    }
+    assert.equal((await ask(() => false)).chosen, null);
   });
 
   test('PNG', async () => {

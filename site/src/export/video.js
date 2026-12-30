@@ -1,7 +1,11 @@
-import { muxMp4 } from './mp4.js';
+import { cropAvcC, muxMp4 } from './mp4.js';
 
 /** H.264 High e, como alternativa, Main; ambos no nível 4.0 (até 1920x1080 a 30 qps). */
 const CODECS = ['avc1.640028', 'avc1.4d0028'];
+/** Por software a qualidade varia menos e a taxa de bits fica mais perto da pedida. */
+const ACCELERATIONS = ['prefer-software', 'no-preference'];
+/** O H.264 guarda blocos inteiros deste lado. */
+const BLOCK = 16;
 const BITRATE = 12_000_000;
 const DEFAULT_FPS = 30;
 const KEYFRAME_INTERVAL = 30;
@@ -26,12 +30,13 @@ void main() {
 const NV12_FRAGMENT = `#version 300 es
 precision highp float;
 uniform highp sampler2D uImage;
-uniform ivec2 uSize;
+uniform int uRows;
 out vec4 outBytes;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
-vec3 pixel(int x, int y) { return texelFetch(uImage, min(ivec2(x, y), uSize - 1), 0).rgb; }
+// Fora da imagem, repete a borda.
+vec3 pixel(int x, int y) { return texelFetch(uImage, min(ivec2(x, y), textureSize(uImage, 0) - 1), 0).rgb; }
 
 float luma(int x, int y) { return (16.0 + 219.0 * dot(LUMA, pixel(x, y))) / 255.0; }
 
@@ -43,10 +48,10 @@ vec2 chroma(int x, int y) {
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   int x = at.x * 4;
-  if (at.y < uSize.y) {
+  if (at.y < uRows) {
     outBytes = vec4(luma(x, at.y), luma(x + 1, at.y), luma(x + 2, at.y), luma(x + 3, at.y));
   } else {
-    int y = (at.y - uSize.y) * 2;
+    int y = (at.y - uRows) * 2;
     outBytes = vec4(chroma(x, y), chroma(x + 2, y));
   }
 }`;
@@ -55,10 +60,12 @@ void main() {
  * Converte o desenho para NV12 em BT.709 de faixa limitada. Sem isto a conversão fica
  * a cargo do navegador, que pode usar faixa completa sem avisar no H.264; o vídeo
  * então toca com contraste exagerado.
+ *
+ * @param {number} width largura do quadro, múltipla de 4; o que passar da imagem repete a borda
+ * @param {number} height par
  */
 function createNv12Converter(width, height) {
-  const columns = Math.ceil(width / 4);
-  const stride = columns * 4;
+  const columns = width / 4;
   const canvas = new OffscreenCanvas(columns, height * 1.5);
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false });
   if (!gl) throw new Error('O navegador não conseguiu preparar a conversão de cores. Feche outras abas e tente de novo.');
@@ -72,12 +79,12 @@ function createNv12Converter(width, height) {
   }
   gl.linkProgram(program);
   gl.useProgram(program);
-  gl.uniform2i(gl.getUniformLocation(program, 'uSize'), width, height);
+  gl.uniform1i(gl.getUniformLocation(program, 'uRows'), height);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
-  const bytes = new Uint8Array(stride * height * 1.5);
+  const bytes = new Uint8Array(width * height * 1.5);
   return {
     /** @returns {VideoFrame} a ser fechado por quem chama */
     convert(source, timing) {
@@ -92,7 +99,6 @@ function createNv12Converter(width, height) {
         format: 'NV12',
         codedWidth: width,
         codedHeight: height,
-        layout: [{ offset: 0, stride }, { offset: stride * height, stride }],
         colorSpace: COLOR_SPACE,
       });
     },
@@ -104,23 +110,26 @@ function createNv12Converter(width, height) {
 /**
  * @param {number} width
  * @param {number} height
- * @returns {Promise<VideoEncoderConfig | null>} `null` se o navegador não gera H.264 neste tamanho
+ * @returns {Promise<VideoEncoderConfig | null>} com o tamanho em blocos inteiros;
+ *   `null` se o navegador não gera H.264 neste tamanho
  */
 export async function videoSupport(width, height) {
   if (typeof VideoEncoder === 'undefined') return null;
-  for (const codec of CODECS) {
-    /** @type {VideoEncoderConfig} */
-    const config = {
-      codec,
-      width,
-      height,
-      bitrate: BITRATE,
-      framerate: DEFAULT_FPS,
-      hardwareAcceleration: 'no-preference',
-      latencyMode: 'quality', // no modo "realtime" o codificador pode descartar quadros
-      avc: { format: 'avc' },
-    };
-    if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+  for (const hardwareAcceleration of ACCELERATIONS) {
+    for (const codec of CODECS) {
+      /** @type {VideoEncoderConfig} */
+      const config = {
+        codec,
+        width: Math.ceil(width / BLOCK) * BLOCK,
+        height: Math.ceil(height / BLOCK) * BLOCK,
+        bitrate: BITRATE,
+        framerate: DEFAULT_FPS,
+        hardwareAcceleration,
+        latencyMode: 'quality', // no modo "realtime" o codificador pode descartar quadros
+        avc: { format: 'avc' },
+      };
+      if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+    }
   }
   return null;
 }
@@ -182,7 +191,9 @@ export async function exportVideo({
       throw new Error('Este navegador não gera vídeo H.264 neste tamanho. Use o Chrome ou o Edge atualizado.');
     }
 
-    converter = createNv12Converter(width, height);
+    // Codifica blocos inteiros com a borda repetida e recorta na configuração. Se o
+    // codificador completasse os blocos, a cor dele vazaria para a borda ao tocar.
+    converter = createNv12Converter(config.width, config.height);
     encoder = new VideoEncoder({
       output(chunk, metadata) {
         if (chunk.timestamp !== timestampOf(received)) {
@@ -240,7 +251,14 @@ export async function exportVideo({
     const avcC = ArrayBuffer.isView(description)
       ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
       : new Uint8Array(description);
-    const file = muxMp4({ width, height, fps, avcC, colorSpace, chunks });
+    const file = muxMp4({
+      width,
+      height,
+      fps,
+      avcC: cropAvcC(avcC, config.width - width, config.height - height),
+      colorSpace,
+      chunks,
+    });
     onProgress?.(1);
     return new Blob([file], { type: 'video/mp4' });
   } finally {
