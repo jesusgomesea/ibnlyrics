@@ -17,6 +17,14 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
+// A mesma política, para os testes provarem que o site funciona com ela. O que há a
+// mais serve só aos testes: o script da página e a releitura dos arquivos exportados.
+const TEST_HEADERS = {
+  ...SECURITY_HEADERS,
+  'Content-Security-Policy':
+    `${SECURITY_HEADERS['Content-Security-Policy']}; script-src 'self' 'unsafe-inline'; connect-src 'self' blob:; media-src blob:`,
+};
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -38,7 +46,7 @@ function reply(res, status, headers, body) {
 
 async function serveFile(req, res, path) {
   const isTest = path.startsWith('/tests/');
-  const headers = isTest ? {} : SECURITY_HEADERS;
+  const headers = isTest ? TEST_HEADERS : SECURITY_HEADERS;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return reply(res, 405, headers, 'Método não permitido');
   }
