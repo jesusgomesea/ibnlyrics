@@ -137,12 +137,13 @@ function createColorSection({ changeTheme }) {
     name: 'palette',
     label: 'Paleta',
     className: 'palette-options',
-    options: swatches.map((swatch, i) => ({ value: `palette-${i}`, content: [swatch, el('span', {}, String(i + 1))] })),
+    options: swatches.map((swatch, i) => ({ value: `palette-${i}`, content: [swatch, el('span')] })),
     onChange(value) {
       const palette = Number(value.at(-1));
       changeTheme({ palette, colors: [...theme.palettes[palette]] });
     },
   });
+  const names = swatches.map((swatch) => swatch.nextElementSibling);
   palettes.caption.after(status);
 
   const colors = COLOR_LABELS.map((label, i) => colorField({
@@ -157,9 +158,10 @@ function createColorSection({ changeTheme }) {
       swatches.forEach((swatch, i) => [...swatch.children].forEach((stripe, k) => {
         stripe.style.backgroundColor = theme.palettes[i][k];
       }));
+      names.forEach((name, i) => { name.textContent = theme.paletteNames[i]; });
       const isPalette = sameColors(settings.colors, theme.palettes[settings.palette]);
       palettes.set(isPalette ? `palette-${settings.palette}` : null);
-      status.textContent = isPalette ? '' : `Personalizada, a partir da paleta ${settings.palette + 1}`;
+      status.textContent = isPalette ? '' : `Personalizada, a partir de ${theme.paletteNames[settings.palette]}`;
       colors.forEach((field, i) => field.set(settings.colors[i]));
     },
   };

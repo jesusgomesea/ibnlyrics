@@ -180,6 +180,7 @@ export default async function register({ test, assert }) {
     radio('led-4x3').click();
     type(field('Destaque'), '#ffffff');
     assert.ok(palettes.every(({ checked }) => !checked), 'nenhuma paleta marcada');
+    assert.equal(palettes.map((input) => input.labels[0].textContent).join(), theme.paletteNames.join());
     palettes[0].click(); // a mesma de antes volta a valer
     assert.equal(themeSettings().colors.join(), theme.palettes[0].join());
     palettes[2].click();
@@ -223,7 +224,7 @@ export default async function register({ test, assert }) {
       assert.ok(settings().every((control) => control.matches(':disabled')), 'ajustes desabilitados');
       assert.ok(isUnavailable(video) && isUnavailable(button('Exportar imagem')));
       assert.equal(document.activeElement, video, 'foco ao começar');
-      assert.ok(/iniciada/.test(announced()), announced());
+      await until(() => /iniciada/.test(announced()), 'início anunciado');
 
       await until(() => root.querySelector('progress').value > 0.05, 'progresso');
       const cancel = button('Cancelar');
@@ -253,6 +254,77 @@ export default async function register({ test, assert }) {
       assert.equal((await downloads[0].blob).type, 'video/mp4');
     });
   })));
+
+  test('cancelar e exportar de novo assim que possível', () => withDownloads((downloads) => withEditor({}, async (editor) => {
+    const { root, radio, button } = editor;
+    radio('led-1x3').click();
+    const video = button('Exportar vídeo');
+    video.click();
+    await until(() => root.querySelector('progress').value > 0, 'progresso');
+    // Clica no mesmo instante em que o botão volta a valer.
+    const restarted = new Promise((resolve) => {
+      new MutationObserver((changes, observer) => {
+        if (isUnavailable(video)) return;
+        observer.disconnect();
+        video.click();
+        resolve();
+      }).observe(video, { attributeFilter: ['aria-disabled'] });
+    });
+    button('Cancelar').click();
+    await restarted;
+    assert.ok(isUnavailable(video), 'nova exportação em curso');
+    assert.equal(root.querySelector('.export-progress').hidden, false);
+    assert.ok(radio('led-6x2').matches(':disabled'), 'ajustes desabilitados de novo');
+    await until(() => downloads.length > 0, 'vídeo da segunda exportação');
+    await until(() => !isUnavailable(video), 'tela liberada');
+    assert.equal(downloads.length, 1);
+  })));
+
+  test('desmontar durante a exportação', () => withDownloads(async (downloads) => {
+    const failures = [];
+    const record = (event) => failures.push(event.reason ?? event.error);
+    addEventListener('error', record);
+    addEventListener('unhandledrejection', record);
+    let closed = 0;
+    const ObservedEncoder = class extends VideoEncoder {
+      close() { super.close(); closed += 1; }
+    };
+    try {
+      await withGlobal('VideoEncoder', ObservedEncoder, async () => {
+        await withEditor({}, async ({ root, radio, button }) => {
+          radio('led-1x3').click();
+          button('Exportar vídeo').click();
+          await until(() => root.querySelector('progress').value > 0, 'progresso');
+        });
+        await until(() => closed === 1, 'codificador fechado');
+      });
+      await new Promise((resolve) => { setTimeout(resolve, 200); });
+      assert.equal(downloads.length, 0);
+      assert.equal(failures.length, 0, String(failures[0]));
+
+      await withEditor({}, async ({ radio, button }) => {
+        radio('led-1x3').click();
+        button('Exportar vídeo').click();
+        await until(() => downloads.length > 0, 'exportação no novo editor');
+      });
+    } finally {
+      removeEventListener('error', record);
+      removeEventListener('unhandledrejection', record);
+    }
+  }));
+
+  test('o mesmo aviso é anunciado de novo', () => withEditor({}, async ({ root, radio, field, type, announced }) => {
+    radio('personalizado').click();
+    const heard = [];
+    const observer = new MutationObserver(() => heard.push(announced()));
+    observer.observe(root.querySelector('[aria-live=polite]'), { childList: true, characterData: true, subtree: true });
+    type(field('Largura'), 'abc');
+    await until(() => /largura/.test(announced()), 'primeiro aviso');
+    type(field('Largura'), 'abd');
+    await until(() => heard.filter((text) => /largura/.test(text)).length === 2, 'segundo aviso');
+    observer.disconnect();
+    assert.ok(heard.slice(heard.findIndex((text) => /largura/.test(text))).includes(''), 'região esvaziada entre os avisos');
+  }));
 
   test('erro na exportação é explicado e libera a tela', () => withEditor({}, async ({ radio, button, announced, root }) => {
     const BrokenEncoder = class extends VideoEncoder {
@@ -319,7 +391,7 @@ export default async function register({ test, assert }) {
     assert.equal(await playing(false), true);
   });
 
-  test('perda da placa de vídeo é explicada e a prévia volta', () => withEditor({}, async ({ canvas, root }) => {
+  test('perda da placa de vídeo é explicada e a prévia volta', () => withEditor({}, async ({ canvas, root, announced }) => {
     await until(() => root.querySelector('.reading-notice').textContent, 'prévia desenhada');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
     const message = root.querySelector('.stage-message');
@@ -329,6 +401,7 @@ export default async function register({ test, assert }) {
     await new Promise((resolve) => { setTimeout(resolve); });
     extension.restoreContext();
     await until(() => message.hidden, 'recuperação');
+    await until(() => /prévia voltou/.test(announced()), 'volta anunciada');
   }));
 
   test('sem WebGL a tela explica', async () => {

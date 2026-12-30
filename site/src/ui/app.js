@@ -11,6 +11,10 @@ const LYRIC = ['Tua luz atravessa a noite', 'e a manhã aprende a cantar'];
 const CONTEXT_LOST = 'A placa de vídeo foi reiniciada. A prévia volta sozinha em instantes; se não voltar, recarregue a página.';
 const NO_WEBGL = 'Este navegador não conseguiu usar a placa de vídeo, por isso não há prévia. Atualize o Chrome ou o Edge e recarregue a página.';
 
+const CONTEXT_RESTORED = 'A prévia voltou.';
+/** Pausa que faz leitores de tela notarem até um aviso igual ao anterior. */
+const ANNOUNCE_DELAY_MS = 50;
+
 const formatMeters = (value) => `${value.toLocaleString('pt-BR')} m`;
 
 /**
@@ -27,7 +31,12 @@ export function mountApp(root, { storage, themes }) {
   let preview = null;
 
   const announcer = el('p', { className: 'visually-hidden', 'aria-live': 'polite' });
-  const announce = (message) => { announcer.textContent = message; };
+  let announcement = 0;
+  const announce = (message) => {
+    clearTimeout(announcement);
+    announcer.textContent = '';
+    announcement = setTimeout(() => { announcer.textContent = message; }, ANNOUNCE_DELAY_MS);
+  };
 
   function setState(next) {
     state = withValidOutput(next);
@@ -161,7 +170,10 @@ export function mountApp(root, { storage, themes }) {
           notice.classList.toggle('is-warning', !isGood);
         }
       },
-      onAvailability: (available) => showStageMessage(available ? '' : CONTEXT_LOST),
+      onAvailability(available) {
+        showStageMessage(available ? '' : CONTEXT_LOST);
+        if (available) announce(CONTEXT_RESTORED);
+      },
     });
   } catch (error) {
     if (error.name !== 'WebGLUnavailableError') throw error;
@@ -174,6 +186,7 @@ export function mountApp(root, { storage, themes }) {
   return {
     getState: () => state,
     destroy() {
+      clearTimeout(announcement);
       exportPanel.destroy();
       preview?.destroy();
       preview = null;

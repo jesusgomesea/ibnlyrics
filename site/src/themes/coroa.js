@@ -1,11 +1,12 @@
 /** Coroa: três ramos finos com espinhos, trançados em volta da letra. */
 
 const PALETTES = [
-  ['#1c0e07', '#b4541f', '#e6a883'], // terracota
-  ['#17070b', '#93283a', '#e5a79c'], // vinho
-  ['#13110a', '#8d6a22', '#e4d0a0'], // oliva e ouro
-  ['#070d15', '#2b5b80', '#b8cfdc'], // noite
+  ['#1c0e07', '#b4541f', '#e6a883'],
+  ['#17070b', '#93283a', '#e5a79c'],
+  ['#13110a', '#8d6a22', '#e4d0a0'],
+  ['#070d15', '#2b5b80', '#b8cfdc'],
 ];
+const PALETTE_NAMES = ['Terracota', 'Vinho', 'Oliva', 'Azul'];
 
 const fragment = /* glsl */ `
 // Medidas em frações do menor lado do quadro.
@@ -307,6 +308,7 @@ export const coroa = {
   id: 'coroa',
   name: 'Coroa',
   palettes: PALETTES,
+  paletteNames: PALETTE_NAMES,
   defaults: {
     palette: 0,
     colors: [...PALETTES[0]],

@@ -21,6 +21,7 @@
  * @property {string} id
  * @property {string} name
  * @property {string[][]} palettes quatro trios de cores
+ * @property {string[]} paletteNames nome curto de cada paleta, na mesma ordem
  * @property {ThemeSettings} defaults
  */
 

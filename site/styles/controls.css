@@ -79,7 +79,7 @@ input {
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:not([aria-disabled='true'], :disabled) {
   border-color: var(--text);
 }
 
@@ -90,7 +90,7 @@ input {
   font-weight: 600;
 }
 
-.button.is-primary:hover {
+.button.is-primary:hover:not([aria-disabled='true'], :disabled) {
   background: var(--background);
   color: var(--text);
 }
@@ -474,9 +474,48 @@ fieldset:disabled input {
   cursor: not-allowed;
 }
 
-/* Cores forçadas pelo sistema apagam os preenchimentos; a borda os substitui. */
+/* Cores forçadas pelo sistema apagam os preenchimentos: volta o desenho nativo. */
 @media (forced-colors: active) {
   .option:has(:checked) {
     outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .option:has(:focus-visible) {
+    outline: 4px double CanvasText;
+    outline-offset: 4px;
+  }
+
+  .slider input,
+  .check input,
+  progress {
+    appearance: auto;
+  }
+
+  .slider input {
+    background: none;
+  }
+
+  .check input:checked::before {
+    content: none;
+  }
+
+  /* Com fundo ou borda próprios o navegador não usa o desenho nativo. */
+  progress {
+    block-size: 1rem;
+    border: revert;
+    background: revert;
+  }
+
+  .button[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  /* As cores são a própria informação. */
+  .swatch,
+  .color-field input,
+  .lyric {
+    forced-color-adjust: none;
   }
 }
