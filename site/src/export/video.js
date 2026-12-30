@@ -1,4 +1,4 @@
-import { cropAvcC, muxMp4 } from './mp4.js';
+import { cropAvcC, hasSps, muxMp4 } from './mp4.js';
 
 /** H.264 High e, como alternativa, Main; ambos no nível 4.0 (até 1920x1080 a 30 qps). */
 const CODECS = ['avc1.640028', 'avc1.4d0028'];
@@ -134,6 +134,10 @@ export async function videoSupport(width, height) {
   return null;
 }
 
+const encodingError = (cause) => (
+  new Error('O navegador não conseguiu codificar o vídeo. Tente de novo.', { cause })
+);
+
 const nextEvent = (target, type) => new Promise((resolve) => {
   target.addEventListener(type, resolve, { once: true });
 });
@@ -208,7 +212,7 @@ export async function exportVideo({
         chunks.push({ data, key: chunk.type === 'key' });
       },
       error(cause) {
-        stop.reject(new Error('O navegador não conseguiu codificar o vídeo. Tente de novo.', { cause }));
+        stop.reject(encodingError(cause));
       },
     });
     encoder.configure({ ...config, framerate: fps });
@@ -236,7 +240,8 @@ export async function exportVideo({
       while (encoder.encodeQueueSize >= MAX_QUEUE) await orStop(nextEvent(encoder, 'dequeue'));
       onProgress?.(received / total);
     }
-    await orStop(encoder.flush());
+    // Sozinho, o `flush` falha com um AbortError, que passaria por cancelamento.
+    await orStop(encoder.flush().catch((cause) => { throw encodingError(cause); }));
 
     if (received !== total) {
       throw new Error(`O navegador gerou ${received} de ${total} quadros. O vídeo não foi gerado.`);
@@ -251,6 +256,11 @@ export async function exportVideo({
     const avcC = ArrayBuffer.isView(description)
       ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
       : new Uint8Array(description);
+    const cropped = config.width !== width || config.height !== height;
+    // Um SPS dentro dos quadros valeria no lugar do recortado e mostraria a borda extra.
+    if (cropped && chunks.some(({ data }) => hasSps(data, avcC))) {
+      throw new Error('O navegador repetiu a configuração dentro do vídeo, sem o recorte. O vídeo não foi gerado.');
+    }
     const file = muxMp4({
       width,
       height,

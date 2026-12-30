@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cropAvcC, muxMp4 } from '../../site/src/export/mp4.js';
+import { cropAvcC, hasSps, muxMp4 } from '../../site/src/export/mp4.js';
 import { findBoxes, parseBoxes, readUint32s, sampleSizes } from '../support/mp4-boxes.js';
 
 const AVCC = new Uint8Array([1, 100, 0, 40, 255, 225, 0, 0]);
@@ -127,4 +127,14 @@ test('recorte entende perfil Main e listas de escala', () => {
 
 test('sem recorte a configuração não muda', () => {
   assert.equal(cropAvcC(AVCC, 0, 0), AVCC);
+});
+
+test('encontra um SPS em qualquer posição do quadro', () => {
+  const slice = [0, 0, 0, 3, 0x65, 0x67, 0x67]; // os dados não contam, só o tipo da unidade
+  const sps = [0, 0, 0, 2, 0x27, 9];
+  assert.equal(hasSps(new Uint8Array(slice), AVCC), false);
+  assert.equal(hasSps(new Uint8Array([...slice, ...sps]), AVCC), true);
+  assert.equal(hasSps(new Uint8Array([...sps, ...slice]), AVCC), true);
+  const shortLengths = new Uint8Array([1, 100, 0, 40, 253, 225, 0, 0]); // tamanhos de 2 bytes
+  assert.equal(hasSps(new Uint8Array([0, 1, 0x65, 0, 1, 0x67]), shortLengths), true);
 });

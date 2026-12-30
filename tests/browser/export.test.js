@@ -353,6 +353,41 @@ export default function register({ test, assert }) {
     await assertRecovers();
   });
 
+  // O navegador rejeita `flush` com AbortError quando o codificador fecha sozinho.
+  test('falha ao terminar a codificação não parece cancelamento', async () => {
+    const FailingFlush = class extends VideoEncoder {
+      flush() { return Promise.reject(new DOMException('Aborted due to close()', 'AbortError')); }
+    };
+    const error = await withGlobal('VideoEncoder', FailingFlush, () => errorOf(run({ ...SMALL, frames: 30 })));
+    assert.equal(error?.name, 'Error');
+    assert.ok(/codificar/.test(error.message), String(error));
+    assert.equal(error.cause?.name, 'AbortError');
+    await assertRecovers();
+  });
+
+  test('configuração repetida dentro dos quadros é recusada se houver recorte', async () => {
+    const sps = [0, 0, 0, 2, 0x67, 0];
+    const RepeatingEncoder = class extends VideoEncoder {
+      constructor({ output, error }) {
+        super({
+          error,
+          output: (chunk, metadata) => output({
+            timestamp: chunk.timestamp,
+            type: chunk.type,
+            byteLength: chunk.byteLength + sps.length,
+            copyTo(target) {
+              target.set(sps);
+              chunk.copyTo(target.subarray(sps.length));
+            },
+          }, metadata),
+        });
+      }
+    };
+    const exportSized = (width, height) => withGlobal('VideoEncoder', RepeatingEncoder, () => errorOf(run({ width, height, frames: 5 })));
+    assert.ok(/recorte/.test((await exportSized(480, 270))?.message));
+    assert.equal(await exportSized(480, 272), null, 'sem recorte não há conflito');
+  });
+
   test('quadro perdido pelo codificador não gera arquivo incompleto', async () => {
     let calls;
     const exportDropping = (dropped) => {

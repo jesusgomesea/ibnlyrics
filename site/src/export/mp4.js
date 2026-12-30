@@ -136,6 +136,25 @@ export function muxMp4(options) {
   return concat(fileType, movie(options, dataOffset), dataHeader, ...samples);
 }
 
+const SPS_TYPE = 7;
+
+/**
+ * @param {Uint8Array} sample quadro no formato do avcC: tamanho e conteúdo de cada unidade
+ * @param {Uint8Array} avcC
+ * @returns {boolean} se o quadro traz a própria configuração (SPS)
+ */
+export function hasSps(sample, avcC) {
+  const lengthSize = (avcC[4] & 3) + 1;
+  let at = 0;
+  while (at + lengthSize < sample.length) {
+    const length = sample.subarray(at, at + lengthSize).reduce((sum, byte) => sum * 256 + byte, 0);
+    at += lengthSize;
+    if ((sample[at] & 31) === SPS_TYPE) return true;
+    at += length;
+  }
+  return false;
+}
+
 /** Perfis cujo SPS descreve também o formato de cor. */
 const HIGH_PROFILES = [100, 110, 122, 244];
 
