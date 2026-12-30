@@ -143,7 +143,7 @@ void main() {
   // finish escurece os cantos, justo onde o líquido mora; devolve parte dessa luz.
   color *= 1.0 + 0.5 * smoothstep(0.65, 1.42, length(uv * 2.0 - 1.0));
 
-  float cover = smoothstep(-0.75 * px, 0.75 * px, depth / length(d.yz));
+  float cover = smoothstep(-0.75 * px, 0.75 * px, depth / max(length(d.yz), 1e-4));
   // Comprime antes de toneMap, que clareia demais as cores muito acima de 1.0.
   color /= 1.0 + 0.5 * max(color.r, max(color.g, color.b));
 
