@@ -10,6 +10,7 @@ const PALETTE_NAMES = ['Rubi', 'Safira', 'Floresta', 'Grafite'];
 
 const fragment = /* glsl */ `
 // Medidas em frações do menor lado do quadro. Alturas em vec3 levam o gradiente em yz.
+const float TIGHT = 16.0;  // aperto, em radianos por unidade, em que a dobra perde altura
 const vec3 LAMP = normalize(vec3(-0.45, 0.62, 0.64));
 const vec3 BACK_LAMP = normalize(vec3(0.80, -0.30, 0.52));
 
@@ -27,12 +28,13 @@ vec3 fan(vec2 s, vec2 pin, float folds, float shift) {
   return vec3(wave, folds * dwave * da);
 }
 
-// Perfil de uma dobra: crista redonda e vale estreito.
+// Perfil de uma dobra: crista redonda e vale estreito. As dobras mais apertadas que
+// TIGHT são mais rasas, como num pano de verdade.
 vec3 pleat(vec3 angle) {
   float s = sin(angle.x);
-  float c = cos(angle.x);
   float k = exp(0.9 * (s - 1.0));
-  return vec3(k, 0.9 * k * c * angle.yz);
+  float shallow = TIGHT / sqrt(TIGHT * TIGHT + dot(angle.yz, angle.yz));
+  return vec3(k, shallow * 0.9 * k * cos(angle.x) * angle.yz);
 }
 
 void main() {
@@ -56,8 +58,10 @@ void main() {
 
   // Dois leques presos em cantos opostos; um ruído largo decide qual domina.
   float sway = 0.35 * sin(TAU * (uPhase + luck.z));
-  vec3 one = pleat(fan(s, frame * vec2(-1.15, 1.0) + vec2(-0.25, 0.45), 13.0, TAU * luck2.x + sway));
-  vec3 two = pleat(fan(s, frame * vec2(1.1, -1.0) + vec2(0.50, -0.30), 11.0, TAU * luck2.y - sway));
+  vec3 foldOne = fan(s, frame * vec2(-1.15, 1.0) + vec2(-0.25, 0.45), 13.0, TAU * luck2.x + sway);
+  vec3 foldTwo = fan(s, frame * vec2(1.1, -1.0) + vec2(0.50, -0.30), 11.0, TAU * luck2.y - sway);
+  vec3 one = pleat(foldOne);
+  vec3 two = pleat(foldTwo);
   vec3 m = loopNoiseSlope(s * 0.9 + 23.0, uPhase);
   vec2 diagonal = normalize(vec2(frame.x, -frame.y));
   float side = 2.56 * dot(s, diagonal) + 1.76 * m.x;
@@ -80,15 +84,20 @@ void main() {
   float diffuse = max(dot(normal, LAMP), 0.0);
   vec3 middle = normalize(LAMP + vec3(0.0, 0.0, 1.0));
   vec3 middle2 = normalize(BACK_LAMP + vec3(0.0, 0.0, 1.0));
-  // Onde a dobra vira dentro de um pixel, o reflexo se alarga e enfraquece na mesma
-  // medida: cristas finas não viram linhas pontilhadas.
-  vec3 nx = dFdx(normal);
-  vec3 ny = dFdy(normal);
-  float bend = dot(nx, nx) + dot(ny, ny);
+  // Onde uma dobra inteira cabe em poucos pixels, o reflexo se alarga e enfraquece na
+  // mesma medida: cristas finas não pontilham nem cintilam. A conta usa o aperto da
+  // dobra, que varia devagar, e não a inclinação de cada pixel.
+  float tight = length(back * mix(foldOne.yz, foldTwo.yz, w));
+  float bend = depth * tight * min(tight, TIGHT) / shortSide;
   vec2 gloss = vec2(22.0, 16.0);
-  vec2 soft = 1.0 / (1.0 + gloss * bend);
+  vec2 soft = 1.0 / (1.0 + 2.0 * gloss * bend * bend);
   vec2 facing = max(vec2(dot(normal, middle), dot(normal, middle2)), 0.0);
   vec2 shine = soft * pow(facing, gloss * soft);
+
+  // Os reflexos fortes ficam nas bordas. O ruído desmancha o contorno da transição.
+  vec2 fromCenter = uv * 2.0 - 1.0;
+  float outer = smoothstep(0.35, 1.25, length(fromCenter) + 0.22 * m.x);
+  shine *= mix(0.22, 1.0, outer);
   float open = smoothstep(0.05, 1.0, height); // o fundo das dobras recebe menos luz
 
   vec3 color = uColors[0] * 0.6;
@@ -96,6 +105,8 @@ void main() {
   color += mix(uColors[1], uColors[2], 0.35) * 0.75 * shine.x * (0.25 + 0.75 * open);
   color += uColors[1] * 0.35 * shine.y * open;
   color *= mix(0.5, 1.25, uIntensity);
+  // finish escurece os cantos, onde estão os reflexos; devolve parte.
+  color *= 1.0 + 0.6 * smoothstep(0.65, 1.42, length(fromCenter));
 
   outColor = vec4(finish(color, uv), 1.0);
 }
