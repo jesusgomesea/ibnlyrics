@@ -1,0 +1,184 @@
+import { loadState, resetTheme, saveState } from '../settings.js';
+import { button, checkbox, el, radioGroup } from './controls.js';
+import { createExportPanel } from './export-panel.js';
+import { createPreview } from './preview.js';
+import { formatSize, selectionOf, withValidOutput } from './selection.js';
+import { createSettingsPanel } from './settings-panel.js';
+
+const GOOD_CONTRAST = 4.5;
+const MODULE_M = 0.5;
+const LYRIC = ['Tua luz atravessa a noite', 'e a manhã aprende a cantar'];
+const CONTEXT_LOST = 'A placa de vídeo foi reiniciada. A prévia volta sozinha em instantes; se não voltar, recarregue a página.';
+const NO_WEBGL = 'Este navegador não conseguiu usar a placa de vídeo, por isso não há prévia. Atualize o Chrome ou o Edge e recarregue a página.';
+
+const formatMeters = (value) => `${value.toLocaleString('pt-BR')} m`;
+
+/**
+ * Monta o editor.
+ *
+ * @param {HTMLElement} root vazio
+ * @param {object} options
+ * @param {Storage | null} options.storage
+ * @param {import('../themes/index.js').Theme[]} options.themes
+ */
+export function mountApp(root, { storage, themes }) {
+  let state = withValidOutput(loadState(storage, themes));
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let preview = null;
+
+  const announcer = el('p', { className: 'visually-hidden', 'aria-live': 'polite' });
+  const announce = (message) => { announcer.textContent = message; };
+
+  function setState(next) {
+    state = withValidOutput(next);
+    if (!saveState(storage, state) && saveNotice.hidden) {
+      saveNotice.hidden = false;
+      announce(saveNotice.textContent);
+    }
+    update();
+  }
+  const change = (patch) => setState({ ...state, ...patch });
+  const changeTheme = (patch) => change({
+    themes: { ...state.themes, [state.themeId]: { ...state.themes[state.themeId], ...patch } },
+  });
+
+  // Temas
+  const themeList = radioGroup({
+    name: 'theme',
+    label: 'Temas',
+    className: 'theme-options',
+    options: themes.map(({ id, name }, i) => ({
+      value: id,
+      content: [
+        el('span', { className: 'numeral', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
+        el('span', { className: 'theme-name' }, name),
+      ],
+    })),
+    onChange: (themeId) => change({ themeId }),
+  });
+  const saveNotice = el('p', { className: 'help', hidden: true },
+    'Este navegador bloqueou a gravação. Os ajustes não serão lembrados na próxima visita.');
+  const themeRegion = el(
+    'fieldset',
+    { className: 'themes', 'aria-label': 'Temas' },
+    themeList.root,
+    el('div', { className: 'themes-foot' },
+      button('Restaurar tema', () => setState(resetTheme(state, state.themeId, themes))), saveNotice),
+  );
+
+  // Prévia: letra, grade e medidas ficam sobre o canvas, nunca nele.
+  const canvas = el('canvas', { role: 'img' });
+  const lyric = el('p', { className: 'lyric', 'aria-hidden': 'true', hidden: true }, LYRIC[0], el('br'), LYRIC[1]);
+  const modules = el('div', { className: 'modules', hidden: true });
+  const stageMessage = el('p', { className: 'stage-message', hidden: true });
+  const widthMark = el('span', { className: 'dimension is-width', 'aria-hidden': 'true' });
+  const heightMark = el('span', { className: 'dimension is-height', 'aria-hidden': 'true' });
+  const frame = el('div', { className: 'frame' }, canvas, modules, lyric, stageMessage, widthMark, heightMark);
+
+  const playButton = button('', () => { playing = !playing; updatePlayback(); }, 'button play');
+  const lyricToggle = checkbox({ label: 'Letra de exemplo', onChange: (shown) => { lyric.hidden = !shown; } });
+  const modulesToggle = checkbox({ label: 'Módulos de 0,5 m', onChange: () => updateModules() });
+  const stageNotice = el('p', { className: 'reading-notice' });
+  const previewRegion = el(
+    'section',
+    { className: 'preview', 'aria-label': 'Prévia' },
+    el('div', { className: 'stage' }, frame),
+    el('fieldset', { className: 'toolbar', 'aria-label': 'Opções da prévia' },
+      playButton, lyricToggle.root, modulesToggle.root, stageNotice),
+  );
+
+  // Ajustes e exportação
+  const settings = createSettingsPanel({ initial: state, change, changeTheme, announce });
+  const exportPanel = createExportPanel({
+    getSelection: () => selectionOf(state, themes),
+    getPhase: () => preview.phase(),
+    onBusy(busy) {
+      for (const fieldset of root.querySelectorAll('fieldset')) fieldset.disabled = busy;
+      if (busy) preview?.pause();
+      else updatePlayback();
+    },
+    announce,
+  });
+
+  const panelName = el('span', { className: 'readout-name' });
+  const panelSize = el('span', { className: 'readout-size' });
+  root.classList.add('app');
+  root.replaceChildren(
+    el('header', { className: 'masthead' }, el('h1', {}, 'Fundos'), el('p', { className: 'readout' }, panelName, ' ', panelSize)),
+    el('main', { className: 'workspace' }, themeRegion, previewRegion,
+      el('section', { className: 'inspector', 'aria-label': 'Ajustes' }, settings.root, exportPanel.root)),
+    announcer,
+  );
+
+  function updatePlayback() {
+    playButton.textContent = playing ? 'Pausar' : 'Reproduzir';
+    playButton.classList.toggle('is-playing', playing);
+    if (playing) preview?.play();
+    else preview?.pause();
+  }
+
+  function updateModules() {
+    const { panel } = selectionOf(state, themes);
+    modulesToggle.input.disabled = !panel.widthM;
+    modulesToggle.text.textContent = panel.widthM ? 'Módulos de 0,5 m' : 'Módulos (só em LED)';
+    modules.hidden = !panel.widthM || !modulesToggle.input.checked;
+    if (panel.widthM) {
+      modules.style.backgroundSize = `${(100 * MODULE_M) / panel.widthM}% ${(100 * MODULE_M) / panel.heightM}%`;
+    }
+  }
+
+  function update() {
+    const selection = selectionOf(state, themes);
+    const { theme, panel, size } = selection;
+    themeList.set(state.themeId);
+    settings.update(state, selection);
+    exportPanel.update(selection);
+    panelName.textContent = panel.name;
+    panelSize.textContent = formatSize(size);
+    widthMark.textContent = panel.widthM ? formatMeters(panel.widthM) : `${panel.width} px`;
+    heightMark.textContent = panel.heightM ? formatMeters(panel.heightM) : `${panel.height} px`;
+    frame.style.setProperty('--ratio', String(size.width / size.height));
+    canvas.setAttribute('aria-label', `Prévia do tema ${theme.name}`);
+    updateModules();
+    preview?.refresh();
+  }
+
+  function showStageMessage(message) {
+    stageMessage.textContent = message;
+    stageMessage.hidden = !message;
+    if (message) announce(message);
+  }
+
+  update();
+  try {
+    preview = createPreview(canvas, {
+      themes,
+      getState: () => state,
+      onLegibility(contrast) {
+        const isGood = contrast >= GOOD_CONTRAST;
+        for (const notice of [stageNotice, settings.readingNotice]) {
+          notice.textContent = isGood ? 'Boa leitura' : 'Escureça o centro';
+          notice.classList.toggle('is-warning', !isGood);
+        }
+      },
+      onAvailability: (available) => showStageMessage(available ? '' : CONTEXT_LOST),
+    });
+  } catch (error) {
+    if (error.name !== 'WebGLUnavailableError') throw error;
+    showStageMessage(NO_WEBGL);
+    exportPanel.disable();
+    playButton.disabled = true;
+  }
+  updatePlayback();
+
+  return {
+    getState: () => state,
+    destroy() {
+      exportPanel.destroy();
+      preview?.destroy();
+      preview = null;
+      root.classList.remove('app');
+      root.replaceChildren();
+    },
+  };
+}

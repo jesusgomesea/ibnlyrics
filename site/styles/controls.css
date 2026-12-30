@@ -1,0 +1,482 @@
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible,
+.option:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.option input:focus-visible {
+  outline: none;
+}
+
+/* Textos dos controles */
+/* Flutuando, a legenda não interrompe a linha de cima da seção. */
+.section > legend {
+  float: left;
+  display: flex;
+  inline-size: 100%;
+  margin-block-end: var(--space-4);
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--size-title);
+  font-weight: 500;
+}
+
+.section > legend + * {
+  clear: both;
+}
+
+.numeral {
+  color: var(--text-muted);
+  font-size: var(--size-numeral);
+  font-weight: 200;
+  line-height: 1;
+}
+
+.field {
+  margin-block-start: var(--space-4);
+}
+
+.caption {
+  display: inline-block;
+  margin-block-end: var(--space-2);
+  color: var(--text-muted);
+}
+
+.caption-value {
+  float: right;
+}
+
+.help,
+.export-reason,
+.export-message {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+
+.help {
+  margin-block-start: var(--space-2);
+}
+
+.size {
+  white-space: nowrap;
+}
+
+/* Botões */
+.button {
+  min-block-size: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control);
+  border-radius: 0;
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--text);
+}
+
+.button.is-primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--background);
+  font-weight: 600;
+}
+
+.button.is-primary:hover {
+  background: var(--background);
+  color: var(--text);
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--control);
+  cursor: not-allowed;
+}
+
+.play {
+  min-inline-size: 7rem;
+}
+
+/* Opções: o botão de rádio nativo cobre o rótulo, invisível. */
+.option {
+  position: relative;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.option input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.option:hover,
+.option:has(:checked) {
+  color: var(--text);
+}
+
+.option:has(:disabled) {
+  color: var(--control);
+  cursor: not-allowed;
+}
+
+/* Temas */
+.themes > .field {
+  margin: 0;
+}
+
+.themes .caption {
+  margin-block-end: var(--space-3);
+}
+
+.theme-options .option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--rule);
+}
+
+.theme-options .numeral {
+  color: inherit;
+  font-size: 2.25rem;
+}
+
+.theme-name {
+  font-size: 1.125rem;
+}
+
+.theme-options .option:has(:checked) {
+  border-block-start: 2px solid var(--text);
+}
+
+.theme-options .option:has(:checked) :is(.numeral, .theme-name) {
+  font-weight: 600;
+}
+
+/* Moldes */
+.panel-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 5.5rem; /* a última cabe "Personalizado" */
+  gap: var(--space-4) var(--space-2);
+}
+
+.panel-options .option {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  font-size: var(--size-small);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.panel-shape-area {
+  display: flex;
+  align-items: flex-end;
+  block-size: 30px;
+}
+
+.panel-shape {
+  border: 1px solid currentcolor;
+}
+
+.is-custom .panel-shape {
+  border-style: dashed;
+}
+
+.option:has(:checked) .panel-shape {
+  background: var(--text);
+}
+
+.panel-options .option:has(:checked) {
+  font-weight: 600;
+}
+
+/* Medidas */
+.measures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.measure label {
+  display: block;
+  margin-block-end: var(--space-1);
+  color: var(--text-muted);
+}
+
+.measure input {
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.measure input[aria-invalid] {
+  border: 2px solid var(--text);
+}
+
+.field-error {
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--text);
+  font-size: var(--size-small);
+}
+
+/* Escolhas lado a lado */
+.segments {
+  display: flex;
+  border: 1px solid var(--control);
+}
+
+.segments .option {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-block-size: 2.5rem;
+  padding: var(--space-2);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.segments .option + .option {
+  border-inline-start: 1px solid var(--control);
+}
+
+.segments .size {
+  display: block;
+  font-size: var(--size-small);
+}
+
+.segments .option:has(:checked) {
+  background: var(--text);
+  color: var(--background);
+  font-weight: 600;
+}
+
+/* Cores */
+.palette-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.palette-options .option {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: flex;
+  block-size: 2.25rem;
+  border: 1px solid var(--control);
+}
+
+.swatch i {
+  flex: 1;
+}
+
+.palette-options .option:has(:checked) {
+  font-weight: 700;
+}
+
+.palette-options .option:has(:checked) .swatch {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.colors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.color-field {
+  display: grid;
+  cursor: pointer;
+}
+
+.color-field input {
+  inline-size: 100%;
+  block-size: 2.5rem;
+  margin-block-end: var(--space-2);
+  padding: 0;
+  border: 1px solid var(--control);
+  border-radius: 0;
+  background: none;
+  cursor: inherit;
+}
+
+.color-field input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-field input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 0;
+}
+
+.color-code {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
+
+/* Controle deslizante */
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.slider label {
+  color: var(--text-muted);
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  appearance: none;
+  inline-size: 100%;
+  block-size: 1.75rem;
+  margin: 0;
+  background: linear-gradient(to right, var(--text) var(--fill), var(--control) var(--fill)) center / 100% 2px no-repeat;
+  cursor: pointer;
+}
+
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 0.625rem;
+  block-size: 1.5rem;
+  border: 0;
+  background: var(--text);
+}
+
+.slider input::-moz-range-thumb {
+  inline-size: 0.625rem;
+  block-size: 1.5rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--text);
+}
+
+.slider + .button {
+  inline-size: 100%;
+  margin-block-start: var(--space-4);
+}
+
+/* Caixas de seleção */
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2rem;
+  cursor: pointer;
+}
+
+.check input {
+  display: grid;
+  appearance: none;
+  place-content: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  border: 1px solid var(--control);
+  cursor: inherit;
+}
+
+.check input:checked::before {
+  content: '';
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  background: var(--text);
+}
+
+.check:has(:disabled) {
+  color: var(--control);
+  cursor: not-allowed;
+}
+
+/* Leitura */
+.reading-notice::before {
+  content: '';
+  display: inline-block;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  margin-inline-end: var(--space-2);
+  border: 1px solid var(--text);
+  background: var(--text);
+}
+
+.reading-notice.is-warning {
+  font-weight: 700;
+}
+
+.reading-notice.is-warning::before {
+  background: transparent;
+}
+
+.reading-notice:empty {
+  visibility: hidden;
+}
+
+.section .reading-notice {
+  margin-block-start: var(--space-3);
+}
+
+/* Progresso */
+.percent {
+  font-size: var(--size-large);
+  font-weight: 300;
+}
+
+progress {
+  appearance: none;
+  inline-size: 100%;
+  block-size: 4px;
+  border: 0;
+  background: var(--control);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--control);
+}
+
+progress::-webkit-progress-value {
+  background: var(--text);
+}
+
+progress::-moz-progress-bar {
+  background: var(--text);
+}
+
+/* Bloqueado durante a exportação */
+fieldset:disabled {
+  opacity: 0.75;
+}
+
+fieldset:disabled .option,
+fieldset:disabled label,
+fieldset:disabled input {
+  cursor: not-allowed;
+}
+
+/* Cores forçadas pelo sistema apagam os preenchimentos; a borda os substitui. */
+@media (forced-colors: active) {
+  .option:has(:checked) {
+    outline: 2px solid Highlight;
+  }
+}

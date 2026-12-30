@@ -1,0 +1,353 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 400 var(--size-body) / 1.4 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+p,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset {
+  min-inline-size: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Tela inteira: temas, prévia e ajustes lado a lado. */
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  block-size: 100dvh;
+  min-block-size: 36rem;
+}
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-block-end: 1px solid var(--rule);
+}
+
+.masthead h1 {
+  font-size: var(--size-large);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  column-gap: var(--space-4);
+}
+
+.readout-name {
+  color: var(--text-muted);
+}
+
+.readout-size {
+  font-size: var(--size-large);
+  font-weight: 300;
+  line-height: 1.2;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr) 24rem;
+  min-block-size: 0;
+}
+
+.themes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-inline-end: 1px solid var(--rule);
+}
+
+.themes-foot {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-start: auto;
+}
+
+/* Prévia */
+.preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  padding: 2.75rem 2.5rem 1.75rem;
+}
+
+.frame {
+  position: relative;
+  container-type: size;
+  inline-size: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+  background: var(--surface);
+}
+
+.frame canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Cotas, como em um desenho técnico do painel. */
+.dimension {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--size-small);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dimension::before,
+.dimension::after {
+  content: '';
+  flex: 1;
+}
+
+.dimension.is-width {
+  inset-inline: 0;
+  inset-block-end: calc(100% + 0.625rem);
+  block-size: 0.8125rem;
+  border-inline: 1px solid var(--control);
+}
+
+.dimension.is-width::before,
+.dimension.is-width::after {
+  border-block-start: 1px solid var(--control);
+}
+
+.dimension.is-height {
+  /* Lados físicos: o texto vertical troca o sentido dos lógicos. */
+  inset: 0 calc(100% + 0.625rem) 0 auto;
+  width: 0.8125rem;
+  writing-mode: vertical-rl;
+  border-top: 1px solid var(--control);
+  border-bottom: 1px solid var(--control);
+}
+
+.dimension.is-height::before,
+.dimension.is-height::after {
+  border-left: 1px solid var(--control);
+}
+
+.modules {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgb(244 244 246 / 55%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(244 244 246 / 55%) 1px, transparent 1px);
+}
+
+.lyric {
+  position: absolute;
+  inset: 30% 20%;
+  display: grid;
+  place-content: center;
+  color: #FFFFFF;
+  font-size: min(4.6cqw, 9cqh);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.stage-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: var(--space-5);
+  background: var(--surface);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-block-start: 1px solid var(--rule);
+}
+
+.toolbar .reading-notice {
+  margin-inline-start: auto;
+}
+
+/* Ajustes: só a lista de seções rola; a exportação fica à vista. */
+.inspector {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+  border-inline-start: 1px solid var(--rule);
+}
+
+.settings {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+  padding-inline: var(--space-5);
+}
+
+.section {
+  padding-block: var(--space-4) var(--space-6);
+}
+
+.section + .section {
+  border-block-start: 1px solid var(--rule);
+}
+
+.export {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-block-start: 1px solid var(--rule);
+}
+
+.export-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+/* Altura fixa: começar ou terminar não desloca os botões. */
+.export-status {
+  display: grid;
+  align-items: center;
+  min-block-size: 3.5rem;
+}
+
+.export-progress {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (min-width: 100rem) {
+  .workspace {
+    grid-template-columns: 15rem minmax(0, 1fr) 26rem;
+  }
+
+  .masthead,
+  .themes,
+  .settings,
+  .export,
+  .toolbar {
+    padding-inline: var(--space-6);
+  }
+
+  .stage {
+    padding: 4rem 4rem 3rem;
+  }
+}
+
+/* Uma coluna: prévia, temas e ajustes. */
+@media (max-width: 63.99rem) {
+  .app {
+    display: block;
+    block-size: auto;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    reading-flow: grid-order;
+  }
+
+  .preview {
+    order: -1;
+  }
+
+  .stage {
+    container-type: inline-size;
+    padding: 2.75rem var(--space-5) var(--space-5) 3rem;
+  }
+
+  .frame {
+    inline-size: min(100cqw, 65svh * var(--ratio));
+  }
+
+  .themes {
+    gap: var(--space-4);
+    border-inline-end: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .themes-foot {
+    justify-items: start;
+  }
+
+  .inspector {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .settings {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 40rem) {
+  .masthead,
+  .themes,
+  .settings,
+  .export,
+  .toolbar {
+    padding-inline: var(--space-4);
+  }
+
+  .stage {
+    padding-inline: 2.5rem var(--space-4);
+  }
+
+  .readout-size,
+  .masthead h1 {
+    font-size: var(--size-title);
+  }
+
+  .toolbar .reading-notice {
+    margin-inline-start: 0;
+  }
+}

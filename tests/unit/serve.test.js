@@ -40,7 +40,7 @@ test('serve o index com MIME e os cabeçalhos do netlify.toml', async () => {
   const res = await send('/?v=1');
   assert.equal(res.status, 200);
   assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
-  assert.match(res.body, /<main>/);
+  assert.match(res.body, /id="app"/);
   for (const name of ['Content-Security-Policy', 'X-Content-Type-Options', 'Referrer-Policy']) {
     const value = res.headers[name.toLowerCase()];
     assert.ok(value, name);
