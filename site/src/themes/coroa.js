@@ -41,6 +41,11 @@ float quarterArc(vec2 r, float t) {
   return sum * h;
 }
 
+// Comprimento de um quarto do oval.
+float quarterOval(vec2 r) {
+  return quarterArc(r, TAU / 4.0) + ROUNDING * TAU / 4.0;
+}
+
 // O oval é uma elipse de semieixos r engrossada por ROUNDING: suave e sem pontas
 // em qualquer proporção. Só vale fora da elipse interna; dentro dela d = -1.
 Oval ovalAt(vec2 p, vec2 r) {
@@ -62,7 +67,7 @@ Oval ovalAt(vec2 p, vec2 r) {
   vec2 n = normalize(unit * r.yx);
   float angle = atan(unit.y, unit.x);
 
-  float quarter = quarterArc(r, TAU / 4.0) + ROUNDING * TAU / 4.0;
+  float quarter = quarterOval(r);
   float arc = quarterArc(r, angle) + ROUNDING * atan(n.y, n.x);
   // Do primeiro quadrante para o contorno inteiro.
   if (p.x < 0.0) arc = 2.0 * quarter - arc;
@@ -121,8 +126,7 @@ float line(float dist, float w, float blur) {
 }
 
 // Espinhos de um ramo: um por célula, com falhas, em ângulo e tamanho sorteados.
-float thorns(int i, Oval o, float turns, float blur) {
-  float cells = floor(o.perimeter / 0.092);
+float thorns(int i, Oval o, float turns, float cells, float blur) {
   float cell = floor(o.u * cells);
   float result = 0.0;
   for (int k = -1; k <= 1; k++) {
@@ -162,7 +166,8 @@ float strandDistance(Strand s, Oval o) {
 }
 
 // Pontos de poeira, no máximo um por célula, cada um numa órbita pequena.
-float dust(vec2 p, float scale, int salt) {
+// growth aumenta o raio.
+float dust(vec2 p, float scale, int salt, float growth) {
   p *= scale;
   ivec2 cell = ivec2(floor(p));
   vec3 a = hash3(cell, salt);
@@ -170,7 +175,7 @@ float dust(vec2 p, float scale, int salt) {
   if (a.x > 0.42) return 0.0;
   float t = TAU * (uPhase + a.y);
   vec2 orbit = vec2(cos(t), (b.x < 0.5 ? 1.0 : -1.0) * sin(t)) * vec2(0.13, 0.10);
-  float radius = mix(0.0011, 0.0036, b.z * b.z * b.z);
+  float radius = growth * mix(0.0011, 0.0036, b.z * b.z * b.z);
   float dist = length(p - floor(p) - vec2(0.3 + 0.4 * a.z, 0.3 + 0.4 * b.y) - orbit) / scale;
   float px = 1.0 / min(uResolution.x, uResolution.y);
   float soft = max(radius, 1.2 * px);
@@ -227,13 +232,15 @@ void main() {
   color += warm * glow * power;
   color *= 1.0 + uTexture * (1.1 + 0.8 * wash) * wallRelief(p * 3.0, vec2(side, 0.8) * 0.015);
 
-  // A coroa respira e balança; o número de voltas sai do oval parado.
+  // A coroa respira e balança. As contagens (voltas e espinhos) saem do oval
+  // parado: tiradas do animado, mudariam de repente no meio do ciclo.
   float motion = mix(0.4, 1.3, uIntensity);
   float angle = 0.010 * motion * sin(TAU * (uPhase + 0.2)) / max(halfFrame.x, halfFrame.y);
   vec2 c = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * p;
   vec2 rest = halfFrame - MARGIN - ROUNDING;
   vec2 radii = rest + 0.005 * motion * wave;
   float turns = floor(2.0 * (rest.x + rest.y) / 0.21 + 2.5);
+  float cells = floor(4.0 * quarterOval(rest) / 0.092);
 
   Oval o = ovalAt(c, radii);
   if (abs(o.d) < REACH) {
@@ -250,7 +257,7 @@ void main() {
     for (int i = 0; i < STRANDS; i++) {
       Strand s = strandAt(i, behind.u, turns);
       shade = max(shade, cover(strandDistance(s, behind) - 0.001, 0.009));
-      shade = max(shade, 0.8 * thorns(i, behind, turns, 0.005));
+      shade = max(shade, 0.8 * thorns(i, behind, turns, cells, 0.005));
     }
     color *= 1.0 - 0.42 * shade;
 
@@ -273,7 +280,7 @@ void main() {
       float above = k == 0 ? 1.0 : smoothstep(0.05, 0.6, strand.height - s[order[k - 1]].height);
       color = mix(color, wall * 0.55, 0.85 * above * cover(dist - w - 0.0022, max(blur, 0.0008)));
 
-      float shape = max(line(dist, w, blur), thorns(i, o, turns, blur));
+      float shape = max(line(dist, w, blur), thorns(i, o, turns, cells, blur));
       // Lado voltado para a luz mais claro, e tom que varia como traço à mão.
       float facing = clamp((o.d - strand.offset) / w, -1.0, 1.0) * dot(o.normal, normalize(lamp - p));
       float tone = 0.80 + 0.16 * sin(TAU * (o.u * (turns + 1.0) + float(i) * 0.31)) + 0.06 * float(k);
@@ -283,7 +290,12 @@ void main() {
     }
   }
 
-  float motes = dust(p, 6.5, 30) + 0.7 * dust(mat2(0.8, 0.6, -0.6, 0.8) * p + 5.3, 10.0, 40);
+  // Poeira mais visível fora da área da letra (0.6 x 0.4 do quadro).
+  vec2 q = abs(uv * 2.0 - 1.0) / vec2(0.6, 0.4);
+  float outside = smoothstep(1.0, 1.7, max(q.x, q.y));
+  float growth = 1.0 + 0.45 * outside;
+  float motes = dust(p, 6.5, 30, growth) + 0.7 * dust(mat2(0.8, 0.6, -0.6, 0.8) * p + 5.3, 10.0, 40, growth);
+  motes *= 1.0 + 1.6 * outside;
   color += mix(warm, bark, 0.6) * motes * (0.22 + 0.9 * min(glow, 1.0)) * mix(0.5, 1.4, uTexture);
 
   outColor = vec4(finish(color, uv), 1.0);

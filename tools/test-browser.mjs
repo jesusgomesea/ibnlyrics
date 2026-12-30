@@ -54,27 +54,36 @@ async function run(filter) {
   const finished = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   finished.catch(() => {}); // a falha é tratada no await abaixo
 
-  const server = await startServer({
-    port: 0,
-    extraRoutes: {
-      // Um teste por vez, para a lista aparecer durante a execução.
-      'POST /__test': async (req, res) => {
-        printTest(await readJson(req));
-        res.writeHead(204).end();
-      },
-      'POST /__result': async (req, res) => {
-        const summary = await readJson(req);
-        res.writeHead(204).end();
-        settle.resolve(summary);
-      },
-    },
-  });
+  // Antes de criar qualquer coisa: Ctrl+C sempre passa pela limpeza do finally.
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+    settle.reject(new Error('Interrompido.'));
+  };
+  process.on('SIGINT', interrupt);
 
+  let server;
   let profile;
   let child;
   let timer;
   try {
+    server = await startServer({
+      port: 0,
+      extraRoutes: {
+        // Um teste por vez, para a lista aparecer durante a execução.
+        'POST /__test': async (req, res) => {
+          printTest(await readJson(req));
+          res.writeHead(204).end();
+        },
+        'POST /__result': async (req, res) => {
+          const summary = await readJson(req);
+          res.writeHead(204).end();
+          settle.resolve(summary);
+        },
+      },
+    });
     profile = await mkdtemp(join(tmpdir(), 'criador-fundos-teste-'));
+    if (interrupted) await finished; // rejeita: nem abre o navegador
     child = spawn(browser, [
       '--headless=new',
       `--user-data-dir=${profile}`,
@@ -86,7 +95,6 @@ async function run(filter) {
       `${server.url}/tests/browser/?filter=${encodeURIComponent(filter)}`,
     ], { stdio: 'ignore' });
     child.once('error', settle.reject);
-    process.once('SIGINT', () => settle.reject(new Error('Interrompido.')));
     child.once('exit', (code) => settle.reject(new Error(`O navegador fechou antes do fim (código ${code}).`)));
     timer = setTimeout(
       () => settle.reject(new Error(`Tempo esgotado após ${TIMEOUT_MS / 1000} s.`)),
@@ -99,9 +107,10 @@ async function run(filter) {
   } finally {
     clearTimeout(timer);
     if (child) await killTree(child);
-    await server.close();
+    await server?.close();
     // O Windows pode demorar a soltar os arquivos do perfil.
     if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    process.off('SIGINT', interrupt);
   }
 }
 

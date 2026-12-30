@@ -69,6 +69,25 @@ export default function register({ test, assert }) {
       });
     }
 
+    // Compara todos os quadros vizinhos: um salto de um só quadro não escapa.
+    for (const [format, size] of Object.entries(FORMATS)) {
+      test(`${theme.id}: movimento contínuo (${format})`, () => {
+        const settings = { ...defaults, speed: 1, texture: 0 };
+        const first = draw(theme, settings, 0, size);
+        let previous = first;
+        const steps = Array.from({ length: FRAMES }, (_, i) => {
+          const next = i + 1 < FRAMES ? draw(theme, settings, (i + 1) / FRAMES, size) : first;
+          const step = averageDifference(previous, next);
+          previous = next;
+          return step;
+        });
+        const median = [...steps].sort((a, b) => a - b)[FRAMES / 2];
+        const jumps = steps.flatMap((step, i) => (step > 2.5 * median ? [`${i} (${(step / median).toFixed(1)}x)`] : []));
+        assert.ok(median > 0, 'a animação está parada');
+        assert.equal(jumps.join(', '), '', 'saltos após os quadros');
+      });
+    }
+
     test(`${theme.id}: determinístico`, () => {
       const first = draw(theme, defaults, 0.3);
       draw(theme, defaults, 0.7);
