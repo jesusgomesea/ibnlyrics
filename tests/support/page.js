@@ -1,4 +1,5 @@
-const WAIT_MS = 30_000;
+/** Folga para um computador ocupado; só pesa quando algo falha. */
+const WAIT_MS = 90_000;
 
 /** Espera `check` devolver algo verdadeiro. */
 export async function until(check, what) {
