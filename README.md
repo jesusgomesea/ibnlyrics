@@ -10,7 +10,7 @@ A ferramenta produz somente o fundo. A letra continua sendo colocada pelo Holyri
 
 ## O que você precisa
 
-- Um computador com o **Chrome** ou o **Edge** atualizado. Outros navegadores podem não criar vídeo; nesse caso a ferramenta avisa, e a exportação de imagem continua disponível.
+- Um computador com o **Chrome** ou o **Edge** atualizado. Outros navegadores, como o Firefox, podem falhar ao criar o vídeo; nesse caso a ferramenta avisa, e a exportação de imagem continua disponível.
 - O endereço do site publicado, ou uma cópia deste projeto aberta pelo [servidor local](#abrir-no-seu-computador).
 
 ## Como usar

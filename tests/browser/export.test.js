@@ -402,7 +402,7 @@ export default function register({ test, assert }) {
     };
     assert.equal(await exportDropping(0), null, 'sem perda');
     const last = calls;
-    assert.ok(/fora de ordem/.test((await exportDropping(last - 5))?.message), 'quadro do meio');
+    assert.ok(/fora de ordem.*Chrome ou o Edge/.test((await exportDropping(last - 5))?.message), 'quadro do meio');
     assert.ok(/quadros/.test((await exportDropping(last))?.message), 'último quadro');
   });
 

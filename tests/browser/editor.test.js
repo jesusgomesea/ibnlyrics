@@ -405,7 +405,8 @@ export default async function register({ test, assert }) {
       button('Exportar vídeo').click();
       await until(() => /não conseguiu codificar/.test(announced()), 'erro anunciado');
     });
-    assert.ok(/não conseguiu codificar/.test(root.querySelector('.export-message').textContent));
+    const failure = root.querySelector('.export-message').textContent;
+    assert.ok(/não conseguiu codificar.*Chrome ou o Edge/.test(failure), failure);
     assert.ok(!radio('led-6x2').matches(':disabled'));
   }));
 

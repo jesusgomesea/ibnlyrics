@@ -135,7 +135,7 @@ export async function videoSupport(width, height) {
 }
 
 const encodingError = (cause) => (
-  new Error('O navegador não conseguiu codificar o vídeo. Tente de novo.', { cause })
+  new Error('O navegador não conseguiu codificar o vídeo. Tente de novo com o Chrome ou o Edge atualizado.', { cause })
 );
 
 const nextEvent = (target, type) => new Promise((resolve) => {
@@ -201,7 +201,7 @@ export async function exportVideo({
     encoder = new VideoEncoder({
       output(chunk, metadata) {
         if (chunk.timestamp !== timestampOf(received)) {
-          stop.reject(new Error('O navegador entregou os quadros fora de ordem. O vídeo não foi gerado.'));
+          stop.reject(new Error('O navegador entregou os quadros fora de ordem e o vídeo não foi gerado. Use o Chrome ou o Edge atualizado.'));
           return;
         }
         received += 1;
