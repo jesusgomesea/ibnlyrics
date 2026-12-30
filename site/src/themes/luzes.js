@@ -14,7 +14,7 @@ const float SMALL = 0.013;      // raio da menor luz
 const float LARGE = 0.165;      // raio da maior
 const float DRIFT = 0.075;      // maior afastamento da posição de repouso
 const float DENSITY = 9.0;      // luzes por unidade de contorno do quadro
-const int MAX_LIGHTS = 72;
+const int MAX_LIGHTS = 72;      // em painéis mais largos que 3:1, limita a densidade
 
 // Ponto do contorno do quadro na posição t (0 a 1) e, em zw, o sentido para dentro.
 vec4 borderAt(float t, vec2 frame) {
