@@ -2,16 +2,23 @@ import { loadState, resetTheme, saveState } from '../settings.js';
 import { button, checkbox, el, radioGroup } from './controls.js';
 import { createExportPanel } from './export-panel.js';
 import { mountHeader } from './header.js';
+import { createLoopReading } from './loop-reading.js';
 import { createPreview } from './preview.js';
 import { formatSize, selectionOf, withValidOutput } from './selection.js';
 import { createSettingsPanel } from './settings-panel.js';
 
-const GOOD_CONTRAST = 4.5;
 const MODULE_M = 0.5;
 const LYRIC = ['Tua luz atravessa a noite', 'e a manhã aprende a cantar'];
 const CONTEXT_LOST = 'A placa de vídeo foi reiniciada. A prévia volta sozinha em instantes; se não voltar, recarregue a página.';
 const NO_WEBGL = 'Este navegador não conseguiu usar a placa de vídeo, por isso não há prévia. Atualize o Chrome ou o Edge e recarregue a página.';
 
+/** Texto do aviso de leitura em cada situação. */
+const READINGS = {
+  checking: 'Conferindo a leitura',
+  good: 'Boa leitura',
+  poor: 'Escureça o centro',
+  unknown: 'Leitura não conferida',
+};
 const CONTEXT_RESTORED = 'A prévia voltou.';
 /** Pausa que faz leitores de tela notarem até um aviso igual ao anterior. */
 const ANNOUNCE_DELAY_MS = 50;
@@ -31,6 +38,8 @@ export function mountApp(root, { storage, themes }) {
   let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let preview = null;
   let header = null;
+  let loopReading = null;
+  let lastVerdict = 'good';
 
   const announcer = el('p', { className: 'visually-hidden', 'aria-live': 'polite' });
   let announcement = 0;
@@ -108,7 +117,9 @@ export function mountApp(root, { storage, themes }) {
       if (busy) {
         preview?.pause();
         header?.pause();
+        loopReading?.pause();
       } else {
+        loopReading?.resume();
         updatePlayback();
       }
     },
@@ -162,6 +173,20 @@ export function mountApp(root, { storage, themes }) {
     canvas.setAttribute('aria-label', `Prévia do tema ${theme.name}`);
     updateModules();
     preview?.refresh();
+    loopReading?.check(selection);
+  }
+
+  function showReading(reading) {
+    for (const notice of [stageNotice, settings.readingNotice]) {
+      notice.textContent = READINGS[reading];
+      notice.classList.toggle('is-warning', reading === 'poor');
+      notice.classList.toggle('is-pending', reading === 'checking' || reading === 'unknown');
+    }
+    // Só o veredito que mudou interrompe quem usa leitor de tela.
+    if ((reading === 'good' || reading === 'poor') && reading !== lastVerdict) {
+      lastVerdict = reading;
+      announce(`${READINGS[reading]}.`);
+    }
   }
 
   function showStageMessage(message) {
@@ -175,13 +200,6 @@ export function mountApp(root, { storage, themes }) {
     preview = createPreview(canvas, {
       themes,
       getState: () => state,
-      onLegibility(contrast) {
-        const isGood = contrast >= GOOD_CONTRAST;
-        for (const notice of [stageNotice, settings.readingNotice]) {
-          notice.textContent = isGood ? 'Boa leitura' : 'Escureça o centro';
-          notice.classList.toggle('is-warning', !isGood);
-        }
-      },
       onAvailability(available) {
         showStageMessage(available ? '' : CONTEXT_LOST);
         if (available) announce(CONTEXT_RESTORED);
@@ -190,6 +208,8 @@ export function mountApp(root, { storage, themes }) {
     // Só com a prévia funcionando: é o botão dela que também pausa o cabeçalho.
     headerCanvas.hidden = false;
     header = mountHeader(headerCanvas);
+    loopReading = createLoopReading(showReading);
+    loopReading.check(selectionOf(state, themes));
   } catch (error) {
     if (error.name !== 'WebGLUnavailableError') throw error;
     showStageMessage(NO_WEBGL);
@@ -207,6 +227,8 @@ export function mountApp(root, { storage, themes }) {
       preview = null;
       header?.destroy();
       header = null;
+      loopReading?.destroy();
+      loopReading = null;
       root.classList.remove('app');
       root.replaceChildren();
     },

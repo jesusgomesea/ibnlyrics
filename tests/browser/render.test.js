@@ -4,6 +4,10 @@ import { centerContrast } from '/src/legibility.js';
 
 const FRAMES = 480;
 const WIDE = [480, 270];
+/** Um brilho pode atravessar o centro por uma pequena parte do ciclo. */
+const LOOP_PHASES = 32;
+/** A 80 já deixou um reflexo entrar na área da letra. */
+const SEEDS = [3, 11, 47, 80, 0xffffffff];
 const FORMATS = { '16:9': WIDE, '3:1': [480, 160], '1:3': [160, 480] };
 
 function averageDifference(a, b) {
@@ -37,6 +41,15 @@ export default function register({ test, assert }) {
     renderer.resize(width, height);
     renderer.render(theme, settings, phase);
     return renderer.readPixels();
+  };
+  const worstOfLoop = (theme, settings, size) => {
+    let worst = { contrast: Infinity, phase: 0 };
+    for (let i = 0; i < LOOP_PHASES; i += 1) {
+      const phase = i / LOOP_PHASES;
+      const contrast = centerContrast(draw(theme, settings, phase, size), ...size);
+      if (contrast < worst.contrast) worst = { contrast, phase };
+    }
+    return worst;
   };
   const assertSame = (a, b, message) => {
     assert.equal(a.length, b.length, message);
@@ -103,12 +116,19 @@ export default function register({ test, assert }) {
       assert.equal(theme.palettes.length, 4);
       theme.palettes.forEach((colors, palette) => {
         for (const [format, size] of Object.entries(FORMATS)) {
-          for (const phase of [0, 0.25, 0.5, 0.75]) {
-            const contrast = centerContrast(draw(theme, { ...defaults, palette, colors }, phase, size), ...size);
-            assert.ok(contrast >= 4.5, `paleta ${palette}, ${format}, fase ${phase}: ${contrast.toFixed(2)}`);
-          }
+          const { contrast, phase } = worstOfLoop(theme, { ...defaults, palette, colors }, size);
+          assert.ok(contrast >= 4.5, `paleta ${palette}, ${format}, fase ${phase}: ${contrast.toFixed(2)}`);
         }
       });
+    });
+
+    test(`${theme.id}: legível em outros sorteios`, () => {
+      for (const seed of SEEDS) {
+        for (const [format, size] of Object.entries(FORMATS)) {
+          const { contrast, phase } = worstOfLoop(theme, { ...defaults, seed }, size);
+          assert.ok(contrast >= 4.5, `semente ${seed}, ${format}, fase ${phase}: ${contrast.toFixed(2)}`);
+        }
+      }
     });
 
     test(`${theme.id}: não está vazio`, () => {

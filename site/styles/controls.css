@@ -429,6 +429,15 @@ input {
   background: transparent;
 }
 
+.reading-notice.is-pending {
+  color: var(--text-muted);
+}
+
+.reading-notice.is-pending::before {
+  border-style: dashed;
+  background: transparent;
+}
+
 .reading-notice:empty {
   visibility: hidden;
 }
@@ -529,7 +538,7 @@ fieldset:disabled input {
     background: CanvasText;
   }
 
-  .reading-notice.is-warning::before {
+  .reading-notice:is(.is-warning, .is-pending)::before {
     background: Canvas;
   }
 

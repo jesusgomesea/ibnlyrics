@@ -43,23 +43,32 @@ vec3 hash3(ivec2 cell, int salt) {
 
 // ---- Ruído periódico ----
 
-// Ruído de gradiente, cerca de -1 a 1. Os gradientes giram uma volta por ciclo,
-// cada um no seu sentido: o padrão se transforma sem deslizar.
-float loopNoise(vec2 p, float phase) {
+// Ruído de gradiente em x, cerca de -1 a 1, e as derivadas dele em yz. Os gradientes
+// giram uma volta por ciclo, cada um no seu sentido: o padrão se transforma sem deslizar.
+vec3 loopNoiseSlope(vec2 p, float phase) {
   vec2 cell = floor(p);
   vec2 f = p - cell;
   vec2 time = vec2(cos(TAU * phase), sin(TAU * phase));
+  vec2 g[4];
   vec4 corner;
   for (int i = 0; i < 4; i++) {
     ivec2 offset = ivec2(i & 1, i >> 1);
     vec3 h = hash3(ivec2(cell) + offset, 0);
     float angle = TAU * h.x;
     vec2 turn = vec2(time.x, h.y < 0.5 ? time.y : -time.y);
-    vec2 g = mat2(turn.x, turn.y, -turn.y, turn.x) * vec2(cos(angle), sin(angle));
-    corner[i] = dot(g, f - vec2(offset));
+    g[i] = mat2(turn.x, turn.y, -turn.y, turn.x) * vec2(cos(angle), sin(angle));
+    corner[i] = dot(g[i], f - vec2(offset));
   }
   vec2 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return 1.5 * mix(mix(corner.x, corner.y, w.x), mix(corner.z, corner.w, w.x), w.y);
+  vec2 dw = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  float twist = corner.x - corner.y - corner.z + corner.w;
+  vec2 slope = mix(mix(g[0], g[1], w.x), mix(g[2], g[3], w.x), w.y)
+    + dw * (vec2(corner.y, corner.z) - corner.x + twist * w.yx);
+  return 1.5 * vec3(mix(mix(corner.x, corner.y, w.x), mix(corner.z, corner.w, w.x), w.y), slope);
+}
+
+float loopNoise(vec2 p, float phase) {
+  return loopNoiseSlope(p, phase).x;
 }
 
 // Soma de 5 oitavas, cerca de -1 a 1. O giro entre oitavas esconde a grade.
@@ -77,6 +86,10 @@ float fbmLoop(vec2 p, float phase) {
 
 // ---- Ambiente HDRI ----
 
+// Direções das duas luzes principais.
+const vec3 KEY_LIGHT = normalize(vec3(-0.75, 0.55, 0.45));
+const vec3 STRIP_LIGHT = normalize(vec3(0.9, 0.2, 0.25));
+
 // Luz de estúdio retangular, com bordas suaves, centrada na direção center.
 float softbox(vec3 dir, vec3 center, vec2 halfSize, float softness) {
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), center));
@@ -92,8 +105,8 @@ float softbox(vec3 dir, vec3 center, vec2 halfSize, float softness) {
 // quatro luzes nas cores da paleta, acima de 1.0: use toneMap depois.
 vec3 hdri(vec3 dir) {
   vec3 light = uColors[0] * (0.25 + 0.35 * smoothstep(-0.6, 1.0, dir.y));
-  light += uColors[1] * 5.0 * softbox(dir, normalize(vec3(-0.75, 0.55, 0.45)), vec2(0.55, 0.28), 0.22);
-  light += uColors[2] * 4.0 * softbox(dir, normalize(vec3(0.9, 0.2, 0.25)), vec2(0.12, 0.75), 0.10);
+  light += uColors[1] * 5.0 * softbox(dir, KEY_LIGHT, vec2(0.55, 0.28), 0.22);
+  light += uColors[2] * 4.0 * softbox(dir, STRIP_LIGHT, vec2(0.12, 0.75), 0.10);
   light += uColors[1] * 1.6 * softbox(dir, normalize(vec3(0.25, -0.6, -0.8)), vec2(0.9, 0.22), 0.35);
   light += mix(uColors[2], vec3(1.0), 0.6) * 7.0 * softbox(dir, normalize(vec3(0.15, 0.95, 0.5)), vec2(0.22, 0.07), 0.05);
   return light;

@@ -183,6 +183,75 @@ export default async function register({ test, assert }) {
     await until(() => shows('Escureça o centro'), 'aviso mesmo com a prévia pausada');
   }));
 
+  // Uma faixa branca que só cruza o centro no meio do ciclo; na fase 0 tudo é preto.
+  const flashing = {
+    ...THEMES[0],
+    id: 'clarao',
+    name: 'Clarão',
+    fragment: `void main() {
+      float lit = uDarken > 0.5 ? 0.0 : step(0.45, uPhase) * step(uPhase, 0.55);
+      outColor = vec4(vec3(lit), 1.0);
+    }`,
+  };
+  const readingOf = (root) => [...root.querySelectorAll('.reading-notice')].map((item) => item.textContent);
+  const allRead = (root, text) => readingOf(root).every((item) => item === text);
+
+  test('aviso confere o ciclo inteiro, mesmo pausado', () => withEditor({ themes: [flashing] }, async ({ root, button, field, type, announced }) => {
+    button('Pausar')?.click();
+    const seen = new Set(readingOf(root));
+    const observer = new MutationObserver(() => readingOf(root).forEach((text) => seen.add(text)));
+    observer.observe(root.querySelector('.toolbar .reading-notice'), { childList: true, characterData: true, subtree: true });
+    type(field('Escurecer centro'), '10');
+    await until(() => allRead(root, 'Escureça o centro'), 'aviso do trecho claro');
+    observer.disconnect();
+    assert.ok(seen.has('Conferindo a leitura'), 'diz que está conferindo');
+    assert.equal(seen.has('Boa leitura'), false, 'nenhum veredito antes do fim');
+    await until(() => /Escureça o centro/.test(announced()), 'mudança anunciada');
+
+    type(field('Escurecer centro'), '90');
+    assert.ok(allRead(root, 'Conferindo a leitura'), 'recomeça ao mudar');
+    await until(() => allRead(root, 'Boa leitura'), 'veredito novo');
+  }));
+
+  test('aviso anuncia só quando o veredito muda', () => withEditor({ themes: [flashing] }, async ({ root, field, type, announced }) => {
+    const heard = [];
+    const observer = new MutationObserver(() => heard.push(announced()));
+    observer.observe(root.querySelector('[aria-live=polite]'), { childList: true, characterData: true, subtree: true });
+    for (const value of ['90', '80', '70']) {
+      type(field('Escurecer centro'), value);
+      await until(() => allRead(root, 'Conferindo a leitura'), 'conferindo');
+      await until(() => allRead(root, 'Boa leitura'), 'boa leitura');
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    observer.disconnect();
+    assert.equal(heard.filter((text) => /leitura|centro/i.test(text)).join(), '', 'anúncios repetidos');
+  }));
+
+  test('conferência espera a exportação e a aba visível', () => withEditor({ themes: [flashing] }, async ({ root, radio, field, type, button }) => {
+    radio('led-1x3').click();
+    await until(() => !allRead(root, 'Conferindo a leitura'), 'primeiro veredito');
+    type(field('Escurecer centro'), '90');
+    button('Exportar vídeo').click();
+    await until(() => root.querySelector('progress').value > 0.5, 'progresso');
+    assert.ok(allRead(root, 'Conferindo a leitura'), 'parada na exportação');
+    button('Cancelar').click();
+    await until(() => allRead(root, 'Boa leitura'), 'retomada após a exportação');
+
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      type(field('Escurecer centro'), '10');
+      await new Promise((resolve) => { setTimeout(resolve, 1500); });
+      assert.ok(allRead(root, 'Conferindo a leitura'), 'parada com a aba oculta');
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await until(() => allRead(root, 'Escureça o centro'), 'retomada com a aba visível');
+    } finally {
+      delete document.hidden;
+    }
+  }));
+
   test('exportação única', () => withDownloads((downloads) => withEditor({}, async (editor) => {
     const { root, radio, button, announced } = editor;
     let encoders = 0;

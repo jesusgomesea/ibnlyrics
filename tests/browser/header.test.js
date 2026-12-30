@@ -119,6 +119,15 @@ export default async function register({ test, assert }) {
     }))
   )));
 
+  test('para enquanto não aparece na tela', () => countingDraws((draws) => withHeader(async ({ canvas }) => {
+    await until(() => draws(canvas) > 2, 'animação');
+    canvas.style.display = 'none'; // como o CSS faz com cores forçadas
+    await sleep(100);
+    assert.equal(await isMoving(draws, canvas), false, 'escondido');
+    canvas.style.display = 'block';
+    assert.equal(await isMoving(draws, canvas), true, 'de volta');
+  })));
+
   test('contexto perdido deixa a faixa preta', () => withHeader(async ({ canvas }) => {
     await until(() => !canvas.hidden, 'desenho');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');

@@ -23,6 +23,7 @@ export function mountHeader(canvas) {
   let phase = 0;
   let playing = true;
   let outdated = true;
+  let shown = false; // o CSS pode esconder o canvas
   let clock = null; // instante do último desenho em movimento
   let request = 0;
 
@@ -54,7 +55,7 @@ export function mountHeader(canvas) {
 
   function schedule() {
     const needed = isMoving() || outdated;
-    if (needed && !canvas.hidden && !document.hidden && !request) request = requestAnimationFrame(tick);
+    if (needed && shown && !document.hidden && !request) request = requestAnimationFrame(tick);
   }
 
   function draw() {
@@ -91,7 +92,11 @@ export function mountHeader(canvas) {
   const handleVisibility = () => (document.hidden ? stop() : schedule());
   document.addEventListener('visibilitychange', handleVisibility);
   reducedMotion.addEventListener('change', schedule);
-  const resizeObserver = new ResizeObserver(refresh);
+  const resizeObserver = new ResizeObserver(() => {
+    shown = canvas.clientWidth > 0;
+    if (shown) refresh();
+    else stop();
+  });
   resizeObserver.observe(canvas);
   schedule();
 
