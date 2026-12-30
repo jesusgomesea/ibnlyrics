@@ -44,14 +44,35 @@ vec3 shore(vec2 p, vec2 frame) {
   return vec3((g - 1.0) / steep, slope / steep * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0));
 }
 
-// hdri em quatro pontos do pixel: reflexos finos não viram linhas pontilhadas.
+// Luz de estúdio oval, com borda em degradê. O líquido estica cada luz como um
+// espelho torto: os cantos de uma luz retangular virariam pontas e cotovelos.
+float ovalLight(vec3 dir, vec3 center, vec2 radius, float softness) {
+  float facing = dot(dir, center);
+  if (facing <= 0.0) return 0.0;
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), center));
+  vec3 top = cross(center, side);
+  float g = length(vec2(dot(dir, side), dot(dir, top)) / (facing * radius));
+  return 1.0 - smoothstep(1.0 - softness, 1.0 + softness, g);
+}
+
+// O mesmo estúdio de hdri, com luzes ovais.
+vec3 ovalStudio(vec3 dir) {
+  vec3 light = uColors[0] * (0.25 + 0.35 * smoothstep(-0.6, 1.0, dir.y));
+  light += uColors[1] * 5.0 * ovalLight(dir, KEY_LIGHT, vec2(0.66, 0.38), 0.55);
+  light += uColors[2] * 4.0 * ovalLight(dir, STRIP_LIGHT, vec2(0.15, 0.88), 0.55);
+  light += uColors[1] * 1.6 * ovalLight(dir, normalize(vec3(0.25, -0.6, -0.8)), vec2(1.0, 0.30), 0.80);
+  light += mix(uColors[2], vec3(1.0), 0.6) * 7.0 * ovalLight(dir, normalize(vec3(0.15, 0.95, 0.5)), vec2(0.27, 0.10), 0.60);
+  return light;
+}
+
+// O estúdio em quatro pontos do pixel: reflexos finos não viram linhas pontilhadas.
 vec3 studio(vec3 ray) {
   vec3 dx = dFdx(ray);
   vec3 dy = dFdy(ray);
-  vec3 sum = hdri(normalize(ray + 0.375 * dx + 0.125 * dy));
-  sum += hdri(normalize(ray - 0.125 * dx + 0.375 * dy));
-  sum += hdri(normalize(ray - 0.375 * dx - 0.125 * dy));
-  sum += hdri(normalize(ray + 0.125 * dx - 0.375 * dy));
+  vec3 sum = ovalStudio(normalize(ray + 0.375 * dx + 0.125 * dy));
+  sum += ovalStudio(normalize(ray - 0.125 * dx + 0.375 * dy));
+  sum += ovalStudio(normalize(ray - 0.375 * dx - 0.125 * dy));
+  sum += ovalStudio(normalize(ray + 0.125 * dx - 0.375 * dy));
   return sum / 4.0;
 }
 
