@@ -10,6 +10,9 @@ const LOOP_PHASES = 32;
 const SEEDS = [3, 11, 47, 80, 0xffffffff];
 const FORMATS = { '16:9': WIDE, '3:1': [480, 160], '1:3': [160, 480] };
 
+/** Tamanhos em que o centro de um pixel já caiu no centro exato de uma forma. */
+const DEAD_PIXEL_SIZES = [[750, 250], [250, 750], [1750, 750], [850, 450]];
+
 function averageDifference(a, b) {
   let sum = 0;
   for (let i = 0; i < a.length; i += 1) sum += Math.abs(a[i] - b[i]);
@@ -26,6 +29,23 @@ function luminanceDeviation(pixels) {
     squares += y * y;
   }
   return Math.sqrt(squares / count - (sum / count) ** 2);
+}
+
+/** Pixels totalmente pretos cercados de vizinhos claros, como "x,y". */
+function deadPixels(pixels, width, height) {
+  const peak = (x, y) => {
+    const i = (y * width + x) * 4;
+    return Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
+  };
+  const dead = [];
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      if (peak(x, y) > 0) continue;
+      const neighbours = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].flatMap((dx) => (dx || dy ? [peak(x + dx, y + dy)] : [])));
+      if (Math.min(...neighbours) > 60) dead.push(`${x},${y}`);
+    }
+  }
+  return dead;
 }
 
 export default function register({ test, assert }) {
@@ -135,6 +155,14 @@ export default function register({ test, assert }) {
       for (const [format, size] of Object.entries(FORMATS)) {
         const deviation = luminanceDeviation(draw(theme, defaults, 0, size));
         assert.ok(deviation > 2, `${format}: ${deviation}`);
+      }
+    });
+
+    // Uma divisão por zero apaga um só pixel, sempre no mesmo lugar: parece um LED queimado.
+    test(`${theme.id}: sem pixel apagado`, () => {
+      for (const [width, height] of DEAD_PIXEL_SIZES) {
+        const pixels = draw(theme, defaults, 0, [width, height]);
+        assert.equal(deadPixels(pixels, width, height).join('; '), '', `${width}x${height}`);
       }
     });
 

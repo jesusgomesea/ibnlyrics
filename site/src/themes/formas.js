@@ -115,7 +115,8 @@ vec3 pebbleAt(vec2 p, vec2 center, vec2 radius) {
   vec2 k = (p - center) / radius;
   float g = length(k) + 1e-4;
   vec2 slope = k / (g * radius);
-  float steep = length(slope);
+  // No centro exato a inclinação é zero; em qualquer outro ponto passa de 5.
+  float steep = max(length(slope), 1.0);
   return vec3((1.0 - g) / steep, -slope / steep) + 0.07 * vec3(n.x, 2.6 * n.yz);
 }
 
@@ -193,7 +194,9 @@ void main() {
     lay(color, grain, float(i + 1), sheetAt(i, sheets[i], p, frame), sheets[i].color, sheets[i].lift, glow, px);
   }
   // Duas peças avulsas: um galho sobre a pilha alta e um seixo na borda da outra.
-  vec3 frond = frondAt(p, frame * big - big * vec2(0.14, -0.02), -big, 0.60);
+  // Perto do quadrado sobra menos borda: o galho encolhe para não tocar a letra.
+  float room = mix(0.78, 1.0, smoothstep(0.50, 0.85, max(frame.x, frame.y)));
+  vec3 frond = frondAt(p, frame * big - big * vec2(0.14, -0.02) * room, -big, 0.60 * room);
   lay(color, grain, 7.0, frond, accent, 0.7, glow, px);
   vec3 pebble = pebbleAt(p, -big * (frame * vec2(0.62, 1.0) - vec2(0.0, 0.03)), vec2(0.17, 0.12));
   lay(color, grain, 8.0, pebble, accent, 0.8, glow, px);
