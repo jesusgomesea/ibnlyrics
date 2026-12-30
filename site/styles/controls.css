@@ -474,6 +474,18 @@ fieldset:disabled input {
   cursor: not-allowed;
 }
 
+/* Só suaviza a troca de cor; a escolha já vale no clique. */
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .option,
+  .panel-shape,
+  .check input,
+  .measure input {
+    transition: 120ms ease-out;
+    transition-property: color, background-color, border-color;
+  }
+}
+
 /* Cores forçadas pelo sistema apagam os preenchimentos: volta o desenho nativo. */
 @media (forced-colors: active) {
   .option:has(:checked) {
@@ -510,6 +522,24 @@ fieldset:disabled input {
   .button[aria-disabled='true'] {
     border-color: GrayText;
     color: GrayText;
+  }
+
+  .reading-notice::before {
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+
+  .reading-notice.is-warning::before {
+    background: Canvas;
+  }
+
+  .color-field input:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  /* Decoração, que só combina com fundo preto. */
+  .masthead-art canvas {
+    display: none;
   }
 
   /* As cores são a própria informação. */

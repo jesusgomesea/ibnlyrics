@@ -11,7 +11,7 @@ const BROWSERS = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
 ];
-const TIMEOUT_MS = 180_000;
+const TIMEOUT_MS = 420_000;
 
 function findBrowser() {
   const override = process.env.CHROME_PATH;

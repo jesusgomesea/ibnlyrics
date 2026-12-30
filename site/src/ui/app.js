@@ -1,6 +1,7 @@
 import { loadState, resetTheme, saveState } from '../settings.js';
 import { button, checkbox, el, radioGroup } from './controls.js';
 import { createExportPanel } from './export-panel.js';
+import { mountHeader } from './header.js';
 import { createPreview } from './preview.js';
 import { formatSize, selectionOf, withValidOutput } from './selection.js';
 import { createSettingsPanel } from './settings-panel.js';
@@ -29,6 +30,7 @@ export function mountApp(root, { storage, themes }) {
   let state = withValidOutput(loadState(storage, themes));
   let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let preview = null;
+  let header = null;
 
   const announcer = el('p', { className: 'visually-hidden', 'aria-live': 'polite' });
   let announcement = 0;
@@ -103,17 +105,25 @@ export function mountApp(root, { storage, themes }) {
     getPhase: () => preview.phase(),
     onBusy(busy) {
       for (const fieldset of root.querySelectorAll('fieldset')) fieldset.disabled = busy;
-      if (busy) preview?.pause();
-      else updatePlayback();
+      if (busy) {
+        preview?.pause();
+        header?.pause();
+      } else {
+        updatePlayback();
+      }
     },
     announce,
   });
 
+  const headerCanvas = el('canvas', { hidden: true });
   const panelName = el('span', { className: 'readout-name' });
   const panelSize = el('span', { className: 'readout-size' });
   root.classList.add('app');
   root.replaceChildren(
-    el('header', { className: 'masthead' }, el('h1', {}, 'Fundos'), el('p', { className: 'readout' }, panelName, ' ', panelSize)),
+    el('header', { className: 'masthead' },
+      el('h1', {}, 'Fundos'),
+      el('div', { className: 'masthead-art', 'aria-hidden': 'true' }, headerCanvas),
+      el('p', { className: 'readout' }, panelName, ' ', panelSize)),
     el('main', { className: 'workspace' }, themeRegion, previewRegion,
       el('section', { className: 'inspector', 'aria-label': 'Ajustes' }, settings.root, exportPanel.root)),
     announcer,
@@ -122,8 +132,10 @@ export function mountApp(root, { storage, themes }) {
   function updatePlayback() {
     playButton.textContent = playing ? 'Pausar' : 'Reproduzir';
     playButton.classList.toggle('is-playing', playing);
-    if (playing) preview?.play();
-    else preview?.pause();
+    for (const animation of [preview, header]) {
+      if (playing) animation?.play();
+      else animation?.pause();
+    }
   }
 
   function updateModules() {
@@ -175,6 +187,9 @@ export function mountApp(root, { storage, themes }) {
         if (available) announce(CONTEXT_RESTORED);
       },
     });
+    // Só com a prévia funcionando: é o botão dela que também pausa o cabeçalho.
+    headerCanvas.hidden = false;
+    header = mountHeader(headerCanvas);
   } catch (error) {
     if (error.name !== 'WebGLUnavailableError') throw error;
     showStageMessage(NO_WEBGL);
@@ -190,6 +205,8 @@ export function mountApp(root, { storage, themes }) {
       exportPanel.destroy();
       preview?.destroy();
       preview = null;
+      header?.destroy();
+      header = null;
       root.classList.remove('app');
       root.replaceChildren();
     },

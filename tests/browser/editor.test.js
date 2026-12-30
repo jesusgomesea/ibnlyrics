@@ -1,18 +1,6 @@
 import { THEMES } from '/src/themes/index.js';
 import { mountApp } from '/src/ui/app.js';
-
-const WAIT_MS = 30_000;
-
-/** Espera `check` devolver algo verdadeiro. */
-async function until(check, what) {
-  const limit = performance.now() + WAIT_MS;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (performance.now() > limit) throw new Error(`não aconteceu: ${what}`);
-    await new Promise((resolve) => { setTimeout(resolve, 10); });
-  }
-}
+import { loadStyles, until } from '/tests/support/page.js';
 
 function memoryStorage() {
   const items = new Map();
@@ -44,17 +32,6 @@ async function withDownloads(run) {
   }
 }
 
-async function loadStyles() {
-  await Promise.all(['tokens', 'layout', 'controls'].map((name) => new Promise((resolve, reject) => {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `/styles/${name}.css`;
-    link.onload = resolve;
-    link.onerror = () => reject(new Error(`${name}.css não carregou`));
-    document.head.append(link);
-  })));
-}
-
 export default async function register({ test, assert }) {
   await loadStyles();
 
@@ -76,7 +53,7 @@ export default async function register({ test, assert }) {
     try {
       return await use({
         root, app, storage, button, field, type, radio,
-        canvas: root.querySelector('canvas'),
+        canvas: root.querySelector('.frame canvas'),
         announced: () => root.querySelector('[aria-live=polite]').textContent,
         themeSettings: () => app.getState().themes[app.getState().themeId],
       });

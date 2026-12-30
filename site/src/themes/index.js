@@ -4,6 +4,7 @@
  */
 
 import { coroa } from './coroa.js';
+import { fluido } from './fluido.js';
 
 /** @type {Theme[]} na ordem do editor */
-export const THEMES = [coroa];
+export const THEMES = [coroa, fluido];
