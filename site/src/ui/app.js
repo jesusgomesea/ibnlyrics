@@ -22,6 +22,8 @@ const READINGS = {
 const CONTEXT_RESTORED = 'A prévia voltou.';
 /** Pausa que faz leitores de tela notarem até um aviso igual ao anterior. */
 const ANNOUNCE_DELAY_MS = 50;
+/** Intervalo entre gravações enquanto um controle é arrastado. */
+const SAVE_INTERVAL_MS = 400;
 
 const formatMeters = (value) => `${value.toLocaleString('pt-BR')} m`;
 
@@ -35,7 +37,9 @@ const formatMeters = (value) => `${value.toLocaleString('pt-BR')} m`;
  */
 export function mountApp(root, { storage, themes }) {
   let state = withValidOutput(loadState(storage, themes));
-  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let playing = !reducedMotion.matches;
+  let busy = false; // exportando
   let preview = null;
   let header = null;
   let loopReading = null;
@@ -49,12 +53,40 @@ export function mountApp(root, { storage, themes }) {
     announcement = setTimeout(() => { announcer.textContent = message; }, ANNOUNCE_DELAY_MS);
   };
 
-  function setState(next) {
-    state = withValidOutput(next);
+  let saveTimer = 0;
+  let unsaved = false;
+
+  function save() {
+    unsaved = false;
     if (!saveState(storage, state) && saveNotice.hidden) {
       saveNotice.hidden = false;
       announce(saveNotice.textContent);
     }
+  }
+
+  /** Grava o que ainda espera; chamada também quando a página pode estar fechando. */
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    if (unsaved) save();
+  }
+
+  /** A primeira mudança é gravada na hora; as seguidas, em intervalos. */
+  function requestSave() {
+    unsaved = true;
+    if (saveTimer) return;
+    save();
+    saveTimer = setTimeout(function repeat() {
+      saveTimer = 0;
+      if (!unsaved) return;
+      save();
+      saveTimer = setTimeout(repeat, SAVE_INTERVAL_MS);
+    }, SAVE_INTERVAL_MS);
+  }
+
+  function setState(next) {
+    state = withValidOutput(next);
+    requestSave();
     update();
   }
   const change = (patch) => setState({ ...state, ...patch });
@@ -112,7 +144,8 @@ export function mountApp(root, { storage, themes }) {
   const exportPanel = createExportPanel({
     getSelection: () => selectionOf(state, themes),
     getPhase: () => preview.phase(),
-    onBusy(busy) {
+    onBusy(exporting) {
+      busy = exporting;
       for (const fieldset of root.querySelectorAll('fieldset')) fieldset.disabled = busy;
       if (busy) {
         preview?.pause();
@@ -140,11 +173,20 @@ export function mountApp(root, { storage, themes }) {
     announcer,
   );
 
+  const followMotionPreference = () => {
+    playing = !reducedMotion.matches;
+    updatePlayback();
+  };
+  const handleVisibility = () => { if (document.hidden) flushSave(); };
+  reducedMotion.addEventListener('change', followMotionPreference);
+  document.addEventListener('visibilitychange', handleVisibility);
+  addEventListener('pagehide', flushSave);
+
   function updatePlayback() {
     playButton.textContent = playing ? 'Pausar' : 'Reproduzir';
     playButton.classList.toggle('is-playing', playing);
     for (const animation of [preview, header]) {
-      if (playing) animation?.play();
+      if (playing && !busy) animation?.play();
       else animation?.pause();
     }
   }
@@ -221,6 +263,10 @@ export function mountApp(root, { storage, themes }) {
   return {
     getState: () => state,
     destroy() {
+      flushSave();
+      reducedMotion.removeEventListener('change', followMotionPreference);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      removeEventListener('pagehide', flushSave);
       clearTimeout(announcement);
       exportPanel.destroy();
       preview?.destroy();

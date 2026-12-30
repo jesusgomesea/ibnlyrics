@@ -11,6 +11,8 @@ const FRAME_AREA = 32_000;
 const START_DELAY_MS = 150;
 /** Com a página ocupada, cada passo espera no máximo isto. */
 const IDLE_TIMEOUT_MS = 100;
+/** Folga que o tempo ocioso precisa ter para caber mais um instante. */
+const STEP_MS = 8;
 
 const whenIdle = globalThis.requestIdleCallback
   ? (run) => requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS })
@@ -21,8 +23,8 @@ const cancelIdle = globalThis.cancelIdleCallback ?? clearTimeout;
 
 /**
  * Confere se a letra branca se lê durante o ciclo todo, e não só no instante da
- * prévia. Desenha quadros pequenos em um canvas próprio, um por vez, quando a página
- * está ociosa. Para com a aba oculta.
+ * prévia. Desenha quadros pequenos em um canvas próprio, tantos quantos couberem no
+ * tempo ocioso da página. Para com a aba oculta.
  *
  * @param {(reading: Reading) => void} onReading `poor` sai no primeiro instante ruim;
  *   `good`, só depois de todos; `unknown` quando não há como desenhar
@@ -50,7 +52,7 @@ export function createLoopReading(onReading) {
 
   function schedule() {
     if (finished || paused || !available || document.hidden || timer || idle) return;
-    idle = whenIdle(step);
+    idle = whenIdle(work);
   }
 
   function restart() {
@@ -100,15 +102,25 @@ export function createLoopReading(onReading) {
     drawn = true;
   }
 
-  /** Lê o quadro do passo anterior, já pronto na placa de vídeo, e desenha outro. */
-  function step() {
+  /** @param {IdleDeadline} [deadline] sem ele, um instante por vez */
+  function work(deadline) {
     idle = 0;
     if (!renderer) prepare();
+    do step();
+    while (!finished && available && deadline?.timeRemaining() > STEP_MS);
+    schedule();
+  }
+
+  /** Lê o quadro do passo anterior e desenha outro. */
+  function step() {
     if (!available) return;
     if (drawn) {
       const pixels = renderer.readPixels();
       // O evento de perda chega depois; sem esta checagem o quadro vazio passaria por preto.
-      if (canvas.getContext('webgl2').isContextLost()) return;
+      if (canvas.getContext('webgl2').isContextLost()) {
+        available = false;
+        return;
+      }
       if (centerContrast(pixels, canvas.width, canvas.height) < GOOD_CONTRAST) {
         finish('poor');
         return;
@@ -119,7 +131,6 @@ export function createLoopReading(onReading) {
       return;
     }
     draw();
-    schedule();
   }
 
   const handleVisibility = () => (document.hidden ? stop() : schedule());
