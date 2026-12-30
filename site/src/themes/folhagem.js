@@ -123,6 +123,7 @@ void main() {
   float perimeter = 4.0 * (halfFrame.x + halfFrame.y);
   int count = min(int(perimeter * 3.1 + 0.5), MAX_BRANCHES);
   float corner = 0.5 + (side < 0.0 ? 2.0 * halfFrame.x / perimeter : 0.0);
+  float tall = smoothstep(1.2, 2.0, halfFrame.y / halfFrame.x);
   float clear = 1.0;
   for (int i = 0; i < count; i++) {
     vec3 a = hash3(ivec2(i, 0), 60);
@@ -139,12 +140,21 @@ void main() {
     float len = mix(0.24, 0.56, close * (0.3 + 0.7 * a.z)) * mix(1.0, 1.25, far);
     float blur = max(mix(0.0032, 0.026, far * far), 1.2 * px);
 
+    // Fora do alcance do ramo, com folga para a curva, o balanço e o sorteio de len.
+    vec2 gap = p - root.xy;
+    float limit = 1.35 * len + LEAF * scale + 3.0 * blur + 0.09;
+    if (dot(gap, gap) > limit * limit) continue;
+
     // Todos pendem um pouco para o mesmo lado, como sob o mesmo vento.
     vec2 dir = normalize(root.zw + vec2(-0.45 * side, -0.30) + 0.9 * (vec2(b.z, a.y) - 0.5));
+    // Em quadros altos quase todos nascem dos lados: ali o comprimento varia, e o
+    // ângulo (em turn), para não formarem degraus.
+    float uneven = tall * abs(root.z);
+    len *= 1.0 + uneven * (0.65 * a.y - 0.45);
     float beat = TAU * (uPhase + 0.35 * a.z);
-    vec2 v = p - root.xy + 0.05 * dir;
+    vec2 v = gap + 0.05 * dir;
     v -= sway * 0.021 * vec2(sin(beat), 0.6 * cos(beat));
-    float turn = 0.030 * sway * sin(beat + 0.8);
+    float turn = 0.030 * sway * sin(beat + 0.8) + uneven * 1.1 * (b.z - 0.5);
     dir = vec2(dir.x - turn * dir.y, dir.y + turn * dir.x);
     v = vec2(dot(v, dir), dot(v, vec2(-dir.y, dir.x)));
 
@@ -166,12 +176,23 @@ void main() {
   wall *= 1.0 + 2.0 * uTexture * wallRelief(p * 7.0, vec2(side, 0.8) * 0.02);
 
   // Na sombra resta a luz do céu, fria e com a cor do fundo.
-  vec3 sunlit = wall * mix(vec3(1.0), uColors[2] / max(uColors[2].g, 0.05), 0.75) * 1.25;
+  // O tom do sol tem brilho parecido em qualquer cor: o limite pelo maior canal
+  // evita que um destaque com pouco verde estoure.
+  float strongest = max(uColors[2].r, max(uColors[2].g, uColors[2].b));
+  vec3 tint = mix(vec3(1.0), uColors[2] / max(max(uColors[2].g, 0.7 * strongest), 0.05), 0.75) * 1.25;
+  vec3 sunlit = wall * tint;
   vec3 shaded = uColors[0] * 0.9 + wall * 0.10;
   float shown = mix(1.0, clear, mix(0.55, 1.0, uIntensity));
   vec3 color = shaded * (0.7 + 0.5 * glow) + sunlit * light * shown;
   // Onde o sol bate em cheio, a cor da luz vence a da parede.
   color += uColors[2] * 0.13 * light * light * shown;
+
+  // Exposição igual no quadro todo: cores claras escurecem juntas, e a sombra das
+  // folhas continua visível em vez de sumir no teto abaixo.
+  vec3 brightest = uColors[1] * tint + 2.2 * uColors[0];
+  float exposed = max(dot(brightest, vec3(0.2126, 0.7152, 0.0722)) / 0.40,
+    max(brightest.r, max(brightest.g, brightest.b)) / 0.62);
+  color /= max(exposed, 1.0);
 
   // Teto suave de luminância na área da letra, para qualquer sorteio.
   float ceiling = mix(0.27, 1.2, smoothstep(0.58, 1.3, reach));
