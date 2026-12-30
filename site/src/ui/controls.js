@@ -71,6 +71,7 @@ export function slider({ label, onInput }) {
   const output = el('output', { htmlFor: id });
   const show = (value) => {
     output.textContent = `${Math.round(value)}%`;
+    input.setAttribute('aria-valuetext', output.textContent);
     input.style.setProperty('--fill', `${value}%`);
   };
   const input = el('input', {

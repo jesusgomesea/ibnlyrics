@@ -57,6 +57,8 @@ test('serve tests/ em /tests/', async () => {
   const res = await send('/tests/unit/serve.test.js');
   assert.equal(res.status, 200);
   assert.match(res.body, /startServer/);
+  const site = (await send('/')).headers['content-security-policy'];
+  assert.ok(res.headers['content-security-policy'].startsWith(`${site}; `), 'mesma política do site');
 });
 
 test('bloqueia caminhos fora das duas pastas', async () => {

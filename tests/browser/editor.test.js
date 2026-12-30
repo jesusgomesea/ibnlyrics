@@ -1,3 +1,4 @@
+import { loadState } from '/src/settings.js';
 import { THEMES } from '/src/themes/index.js';
 import { mountApp } from '/src/ui/app.js';
 import { loadStyles, until } from '/tests/support/page.js';
@@ -139,6 +140,27 @@ export default async function register({ test, assert }) {
       assert.equal(app.getState().themes.outro.colors[0], '#102030');
       assert.ok(root.textContent.includes('Personalizada'));
     });
+  });
+
+  test('arrastar grava poucas vezes, e o último valor não se perde', async () => {
+    const storage = memoryStorage();
+    let writes = 0;
+    const counted = { ...storage, setItem: (key, value) => { writes += 1; storage.setItem(key, value); } };
+    const saved = () => loadState(storage, THEMES).themes[THEMES[0].id].darken;
+    await withEditor({ storage: counted }, async ({ field, type }) => {
+      const drag = (from, to) => {
+        for (let value = from; value <= to; value += 1) type(field('Escurecer centro'), String(value));
+      };
+      drag(1, 40);
+      assert.equal(saved(), 1, 'a primeira mudança é gravada na hora');
+      dispatchEvent(new Event('pagehide'));
+      assert.equal(saved(), 40, 'página fechando');
+      drag(41, 80);
+      await until(() => saved() === 80, 'gravação sem fechar a página');
+      assert.ok(writes <= 5, `${writes} gravações`);
+      drag(81, 90);
+    });
+    assert.equal(saved(), 90, 'editor desmontado');
   });
 
   test('sem armazenamento, avisa uma vez', () => withEditor({ storage: null }, ({ root, button }) => {

@@ -244,6 +244,7 @@ fieldset {
 
 .settings {
   overflow-y: auto;
+  scroll-padding-block: var(--space-5); /* o contorno do foco não encosta na borda */
   scrollbar-width: thin;
   scrollbar-color: var(--control) transparent;
   padding-inline: var(--space-5);
@@ -331,6 +332,13 @@ fieldset {
     gap: var(--space-4);
     border-inline-end: 0;
     border-block-start: 1px solid var(--rule);
+  }
+
+  /* Lado a lado, para os ajustes não ficarem longe da prévia. */
+  .theme-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    column-gap: var(--space-5);
   }
 
   .themes-foot {

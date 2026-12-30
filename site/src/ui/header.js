@@ -12,16 +12,15 @@ const RESOLUTION = 0.5;
  * Anima o cabeçalho com o tema Fluido. É só decoração: sem WebGL, ou com o contexto
  * perdido, o canvas some e resta o preto da página.
  *
- * Fica parado com a aba oculta e enquanto o sistema pedir menos movimento, mesmo
- * depois de `play`.
+ * Começa parado se o sistema pede menos movimento; daí em diante, quem manda é `play` e
+ * `pause`. Com a aba oculta, não desenha.
  *
  * @param {HTMLCanvasElement} canvas
  * @returns {{play: () => void, pause: () => void, destroy: () => void}}
  */
 export function mountHeader(canvas) {
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let phase = 0;
-  let playing = true;
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let outdated = true;
   let shown = false; // o CSS pode esconder o canvas
   let clock = null; // instante do último desenho em movimento
@@ -51,11 +50,8 @@ export function mountHeader(canvas) {
     clock = null;
   }
 
-  const isMoving = () => playing && !reducedMotion.matches;
-
   function schedule() {
-    const needed = isMoving() || outdated;
-    if (needed && shown && !document.hidden && !request) request = requestAnimationFrame(tick);
+    if ((playing || outdated) && shown && !document.hidden && !request) request = requestAnimationFrame(tick);
   }
 
   function draw() {
@@ -70,15 +66,13 @@ export function mountHeader(canvas) {
 
   function tick(now) {
     request = 0;
-    if (isMoving()) {
+    if (playing) {
       clock ??= now;
       if (now - clock >= FRAME_MS) {
         phase = (phase + (now - clock) / CYCLE_MS) % 1;
         clock = now;
         outdated = true;
       }
-    } else {
-      clock = null;
     }
     if (outdated) draw();
     schedule();
@@ -91,7 +85,6 @@ export function mountHeader(canvas) {
 
   const handleVisibility = () => (document.hidden ? stop() : schedule());
   document.addEventListener('visibilitychange', handleVisibility);
-  reducedMotion.addEventListener('change', schedule);
   const resizeObserver = new ResizeObserver(() => {
     shown = canvas.clientWidth > 0;
     if (shown) refresh();
@@ -113,7 +106,6 @@ export function mountHeader(canvas) {
       stop();
       canvas.hidden = true;
       document.removeEventListener('visibilitychange', handleVisibility);
-      reducedMotion.removeEventListener('change', schedule);
       resizeObserver.disconnect();
       renderer.dispose();
       releaseContext(canvas);

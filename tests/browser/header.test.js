@@ -106,16 +106,31 @@ export default async function register({ test, assert }) {
     }
   })));
 
-  test('movimento reduzido: um quadro parado, e obedece à mudança', () => withReducedMotion(true, (setReduced) => (
+  test('movimento reduzido: um quadro parado até alguém reproduzir', () => withReducedMotion(true, () => (
     countingDraws((draws) => withHeader(async ({ canvas, header }) => {
       await until(() => draws(canvas) > 0, 'quadro parado');
       assert.equal(await isMoving(draws, canvas), false, 'reduzido');
       header.play();
-      assert.equal(await isMoving(draws, canvas), false, 'play não vence a preferência');
-      setReduced(false);
-      assert.equal(await isMoving(draws, canvas), true, 'preferência desligada');
+      assert.equal(await isMoving(draws, canvas), true, 'reproduzindo');
+    }))
+  )));
+
+  test('movimento reduzido no editor: Reproduzir vale para tudo, e a mudança é obedecida', () => withReducedMotion(true, (setReduced) => (
+    countingDraws((draws) => withApp(async ({ root, button, canvas }) => {
+      const preview = root.querySelector('.frame canvas');
+      const moving = async () => `${await isMoving(draws, preview)} ${await isMoving(draws, canvas)}`;
+      await until(() => draws(canvas) > 0 && draws(preview) > 0, 'quadros parados');
+      assert.equal(await moving(), 'false false', 'começa parado');
+      button('Reproduzir').click();
+      assert.equal(await moving(), 'true true', 'pedido de quem usa');
       setReduced(true);
-      assert.equal(await isMoving(draws, canvas), false, 'preferência ligada');
+      assert.equal(await moving(), 'false false', 'preferência ligada');
+      setReduced(false);
+      assert.equal(await moving(), 'true true', 'preferência desligada');
+      button('Pausar').click();
+      setReduced(true);
+      setReduced(false);
+      assert.equal(await moving(), 'false false', 'a pausa de quem usa continua');
     }))
   )));
 
