@@ -127,6 +127,10 @@ export default async function register({ test, assert }) {
       assert.equal(await moving(), 'false false', 'preferência ligada');
       setReduced(false);
       assert.equal(await moving(), 'true true', 'preferência desligada');
+      button('Pausar').click();
+      setReduced(true);
+      setReduced(false);
+      assert.equal(await moving(), 'false false', 'a pausa de quem usa continua');
     }))
   )));
 

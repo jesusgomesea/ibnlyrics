@@ -39,6 +39,7 @@ export function mountApp(root, { storage, themes }) {
   let state = withValidOutput(loadState(storage, themes));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let playing = !reducedMotion.matches;
+  let wantsMotion = true; // a última escolha no botão; sem nenhuma, anima
   let busy = false; // exportando
   let preview = null;
   let header = null;
@@ -127,7 +128,11 @@ export function mountApp(root, { storage, themes }) {
   const heightMark = el('span', { className: 'dimension is-height', 'aria-hidden': 'true' });
   const frame = el('div', { className: 'frame' }, canvas, modules, lyric, stageMessage, widthMark, heightMark);
 
-  const playButton = button('', () => { playing = !playing; updatePlayback(); }, 'button play');
+  const playButton = button('', () => {
+    playing = !playing;
+    wantsMotion = playing;
+    updatePlayback();
+  }, 'button play');
   const lyricToggle = checkbox({ label: 'Letra de exemplo', onChange: (shown) => { lyric.hidden = !shown; } });
   const modulesToggle = checkbox({ label: 'Módulos de 0,5 m', onChange: () => updateModules() });
   const stageNotice = el('p', { className: 'reading-notice' });
@@ -173,8 +178,9 @@ export function mountApp(root, { storage, themes }) {
     announcer,
   );
 
+  /** Pedir menos movimento sempre pausa; deixar de pedir não desfaz uma pausa escolhida. */
   const followMotionPreference = () => {
-    playing = !reducedMotion.matches;
+    playing = wantsMotion && !reducedMotion.matches;
     updatePlayback();
   };
   const handleVisibility = () => { if (document.hidden) flushSave(); };
